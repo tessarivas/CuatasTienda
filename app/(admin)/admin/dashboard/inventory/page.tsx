@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { DashboardContext } from "../layout";
 import { type Product, type Client } from "@/lib/data";
 import { useTodayLabel } from "@/hooks/use-today-label";
+import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import { ProductsTable } from "./_components/products-table";
 import { ProductDetailsModal } from "../suppliers/_components/product-details-modal";
 import { AddProductModal } from "./_components/add-product-modal";
@@ -173,6 +174,7 @@ function InventoryPage() {
       const matchesStatus = (() => {
         if (!withStatus || statusFilter === "todos") return true;
         if (statusFilter === "apartados") return (product.reservedCount ?? 0) > 0;
+        if (statusFilter === "retirado") return isWithdrawn(product);
         // "Disponible" = queda al menos una unidad libre. Product.status no
         // refleja reservas, así que uno con todo apartado seguiría diciendo
         // "Disponible" aunque no se pueda vender; misma regla que el badge
@@ -308,6 +310,7 @@ function InventoryPage() {
                 <SelectItem value="Disponible">Disponible</SelectItem>
                 <SelectItem value="apartados">Con apartados</SelectItem>
                 <SelectItem value="Vendido">Vendido</SelectItem>
+                <SelectItem value="retirado">{WITHDRAWN_LABEL}</SelectItem>
               </SelectContent>
             </Select>
           )}
@@ -342,6 +345,7 @@ function InventoryPage() {
           // layout.tsx) y la tabla necesita ambos: renglones grises hasta
           // que lleguen, con filtros y encabezado ya visibles.
           loading={isLoadingProducts || isLoadingSuppliers}
+          resetKey={[activeTab, searchTerm, supplierFilter, statusFilter, sortOrder].join("|")}
         />
       </div>
 

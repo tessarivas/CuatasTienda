@@ -1,6 +1,7 @@
 // app/(admin)/admin/dashboard/suppliers/_components/product-details-modal.tsx
 "use client";
 
+import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import * as React from "react";
 import { FadeInImage } from "../../_components/fade-in-image";
 import { type Product } from "@/lib/data";
@@ -112,9 +113,11 @@ export function ProductDetailsModal({
   // encabezado dice "Apartado" (naranja) — misma regla que la tabla de
   // inventario, que ahí oculta "Disponible".
   const displayStatus =
-    product?.status === "Disponible" && hasReservations && isSoldOut
-      ? "Apartado"
-      : product?.status;
+    product && isWithdrawn(product)
+      ? WITHDRAWN_LABEL
+      : product?.status === "Disponible" && hasReservations && isSoldOut
+        ? "Apartado"
+        : product?.status;
 
   React.useEffect(() => {
     if (product) {

@@ -14,7 +14,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type Product, type Supplier } from "@/lib/data";
+import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import { TableRowsSkeleton } from "../../_components/skeletons";
+import { TablePagination, usePagination } from "../../_components/table-pagination";
 
 interface ProductsTableProps {
   products: Product[];
@@ -28,6 +30,10 @@ interface ProductsTableProps {
   // Mientras llegan productos/proveedores: renglones grises con la forma de
   // la tabla; el encabezado ya se ve.
   loading?: boolean;
+  // Cambia cuando cambian la pestaña, la búsqueda, los filtros o el orden:
+  // entonces la tabla regresa a la página 1. (Editar un producto no la
+  // cambia, así que uno no pierde la página en la que estaba.)
+  resetKey?: string;
 }
 
 // Anchos en porcentaje del ancho total de la tabla (requiere table-fixed).
@@ -57,7 +63,12 @@ export function ProductsTable({
   onAssign,
   onRowClick,
   loading,
+  resetKey = "",
 }: ProductsTableProps) {
+  // 10 por página; regresa a la 1 al cambiar filtros (resetKey).
+  const pagination = usePagination(products, resetKey);
+  const pageProducts = pagination.pageItems;
+
   const isServiceMode = mode === "service";
   const widths = isServiceMode ? SERVICE_WIDTHS : PRODUCT_WIDTHS;
   // Mapa proveedor completo (no sólo el nombre) para poder mostrar también
@@ -133,7 +144,7 @@ export function ProductsTable({
               }
             />
           ) : products.length > 0 ? (
-            products.map((product) => {
+            pageProducts.map((product) => {
               // Misma regla que antes decidía si "Apartar a Cliente"
               // aparecía en el menú: no es servicio, está Disponible, y
               // quedan unidades libres.
@@ -204,7 +215,13 @@ export function ProductsTable({
                           con todo apartado (p. ej. 1 de 1) sobra y confunde —
                           queda sólo el badge "N Apartado(s)". Product.status
                           no refleja reservas, así que se decide aquí. */}
-                      {!(
+                      {isWithdrawn(product) ? (
+                        // La dueña se llevó su mercancía hasta dejarlo en 0
+                        // (no se vendió): gris, no rojo ni verde.
+                        <Badge variant="default" className="bg-muted text-muted-foreground">
+                          {WITHDRAWN_LABEL}
+                        </Badge>
+                      ) : !(
                         product.status === "Disponible" &&
                         product.quantity - (product.reservedCount ?? 0) <= 0 &&
                         (product.reservedCount ?? 0) > 0
@@ -300,6 +317,8 @@ export function ProductsTable({
           )}
         </TableBody>
       </Table>
+
+      {!loading && <TablePagination {...pagination} />}
     </div>
   );
 }

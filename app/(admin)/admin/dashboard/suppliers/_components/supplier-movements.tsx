@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { History, X } from "lucide-react";
+import { History, Loader2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,9 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { ListRowsSkeleton } from "../../_components/skeletons";
+import { TablePagination, usePagination } from "../../_components/table-pagination";
+import { SaleDetailModal } from "../../sales/_components/sale-detail-modal";
+import { type ApiSaleRow } from "../../sales/sales-utils";
 
 // Forma de GET /api/suppliers/[id]/movements.
 type Movement = {
@@ -28,6 +31,8 @@ type Movement = {
   quantity: number;
   detail: string | null;
   folio: string | null;
+  // Sólo en ventas: para abrir su ticket.
+  saleId: number | null;
   amount: number | null;
   // Altas: valor de la mercancía que entró (precio × piezas), no cobrado.
   value: number | null;
@@ -115,6 +120,29 @@ export function SupplierMovements({
     return true;
   });
   const hasFilters = typeFilter !== "todos" || productFilter !== "todos" || !!from || !!to;
+  // 10 por página; regresa a la 1 al cambiar cualquier filtro.
+  const pagination = usePagination(rows, [typeFilter, productFilter, from, to].join("|"));
+
+  // Al picarle a una venta se abre su ticket (el mismo del Historial de
+  // Ventas, con reimprimir). La venta se pide al momento.
+  const [sale, setSale] = React.useState<ApiSaleRow | null>(null);
+  const [loadingSaleId, setLoadingSaleId] = React.useState<number | null>(null);
+  const openSale = async (saleId: number) => {
+    if (loadingSaleId !== null) return; // ya se está abriendo uno
+    setLoadingSaleId(saleId);
+    try {
+      const res = await fetch(`/api/sales/${saleId}`);
+      if (!res.ok) {
+        const { error: message } = await res.json();
+        throw new Error(message);
+      }
+      setSale(await res.json());
+    } catch (err) {
+      toast.error((err as Error).message || "No se pudo abrir el ticket");
+    } finally {
+      setLoadingSaleId(null);
+    }
+  };
 
   const totals = rows.reduce(
     (acc, m) => {
@@ -223,7 +251,7 @@ export function SupplierMovements({
                 columna Detalle crecía más que la tarjeta (truncate no
                 aplica) y salía una barra de scroll horizontal. Producto y
                 Detalle se reparten lo que sobra y se cortan con "…". */}
-            <div className="max-h-[28rem] overflow-auto rounded-lg border">
+            <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[48rem] table-fixed text-sm text-center">
                 <thead className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--border)]">
                   <tr className="text-center text-muted-foreground">
@@ -237,10 +265,23 @@ export function SupplierMovements({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((m) => {
+                  {pagination.pageItems.map((m) => {
                     const kind = KIND[m.type];
+                    const saleId = m.saleId;
+                    const opening = saleId !== null && loadingSaleId === saleId;
                     return (
-                      <tr key={m.key} className="border-t">
+                      <tr
+                        key={m.key}
+                        // Las ventas se pueden picar para ver su ticket.
+                        onClick={saleId !== null ? () => openSale(saleId) : undefined}
+                        title={saleId !== null ? "Ver ticket" : undefined}
+                        className={cn(
+                          "border-t",
+                          saleId !== null && "cursor-pointer hover:bg-muted/50",
+                          opening && "bg-muted/50"
+                        )}
+                        aria-busy={opening || undefined}
+                      >
                         <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
                           {formatDate(m.date)}
                         </td>
@@ -251,9 +292,15 @@ export function SupplierMovements({
                           {m.retired && <p className="text-xs text-muted-foreground">Retirado</p>}
                         </td>
                         <td className="px-2 py-2.5">
-                          <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", kind.tag)}>
-                            {kind.label}
-                          </span>
+                          {/* Mientras se pide la venta, spinner en lugar del
+                              tag: se nota de inmediato que el clic sí entró. */}
+                          {opening ? (
+                            <Loader2 className="mx-auto h-4 w-4 animate-spin text-muted-foreground" />
+                          ) : (
+                            <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", kind.tag)}>
+                              {kind.label}
+                            </span>
+                          )}
                         </td>
                         <td className={cn("px-2 py-2.5 text-center font-semibold tabular-nums", kind.qty)}>
                           {kind.sign}
@@ -288,6 +335,7 @@ export function SupplierMovements({
                   })}
                 </tbody>
               </table>
+              <TablePagination {...pagination} />
             </div>
             {/* Resumen de lo filtrado; leyenda en gris. */}
             <p className="mt-3 text-xs text-muted-foreground">
@@ -295,11 +343,12 @@ export function SupplierMovements({
               {totals.retiro} {totals.retiro === 1 ? "retirada" : "retiradas"} · {totals.venta}{" "}
               {totals.venta === 1 ? "vendida" : "vendidas"} por {money(totals.amount)}. Las altas
               iniciales se calculan con lo que hay hoy más lo vendido y retirado. En gris, lo que vale la
-              mercancía que entró (no es dinero cobrado).
+              mercancía que entró (no es dinero cobrado). Pícale a una venta para ver su ticket.
             </p>
           </>
         )}
       </CardContent>
+      <SaleDetailModal sale={sale} onClose={() => setSale(null)} />
     </Card>
   );
 }

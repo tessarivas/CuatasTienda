@@ -260,6 +260,11 @@ Rules enforced in route handlers, **not** in the schema — preserve them:
   API: `POST` forces `"Disponible"`, `PATCH` rejects a `status` key outright, `DELETE` is a **soft
   delete** to `"Retirado"`, and `POST /api/products/[id]/restore` is the only way back. Retired
   products are excluded from listings and don't block supplier deletion.
+  A `Disponible` product with 0 pieces is **shown as "Retirado"** (derived, not stored:
+  `isWithdrawn` in `lib/products/status.ts`): the owner took her goods back via "Retirar
+  mercancía" (a sale to 0 sets `Vendido` instead). Gray tag/dot, its own Inventario filter, and in
+  the stock PDF it's grayed with "(retirado)" like a deleted product. An Alta on a `Vendido` or
+  withdrawn product makes it `Disponible` again (`POST /api/products/[id]/stock`).
 - `price`, `quantity`, and `supplierId` are **frozen while reservations exist** via `PATCH`
   (`RESERVED_BLOCKED_FIELDS` in `app/api/products/[id]/route.ts` → 409). `quantity` has a second,
   looser path: `POST /api/products/[id]/stock` (see below) *does* allow increasing it with active
@@ -633,6 +638,12 @@ the browser picks a screen-wide variant. New upload or image spots must follow b
   stay for button actions (`Loader2` + "Guardando…") and small loads inside modals. Login keeps
   "Entrando…" until the dashboard opens. Cloudinary photos/logos render with `FadeInImage`
   (`dashboard/_components/fade-in-image.tsx`), not bare `next/image`.
+- **Every click that waits on the network shows a loader right away**, even if it usually takes a
+  fraction of a second (the owners asked for it): a `Loader2` spinner **on the thing that was
+  clicked** (button, row, card), with further clicks ignored until it finishes. Never open a modal or
+  change the screen with no feedback in between. E.g. a sale row in Historial de Movimientos swaps
+  its "Venta" tag for a spinner while `GET /api/sales/[id]` loads, then the ticket modal opens.
+  **Never on the mouse cursor**: no `cursor-wait` / `cursor-progress` (the owners said no).
 - **Notifications are toasts, never `alert()`.** `toast.success / error / warning / info(message)`
   from `lib/toast.ts` — a tiny store outside React, so it can be called from any handler without
   hooks. `<Toaster />` (`components/smoothui/basic-toast`, SmoothUI's Basic Toast adapted to the

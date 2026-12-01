@@ -1,5 +1,6 @@
 "use client";
 
+import { isWithdrawn } from "@/lib/products/status";
 import * as React from "react";
 import { FadeInImage } from "../../_components/fade-in-image";
 import { useRouter } from "next/navigation";
@@ -46,18 +47,26 @@ export function SupplierProductsList({
   const [isAddProductModalOpen, setIsAddProductModalOpen] =
     React.useState(false);
 
-  // Etiquetas en piezas, no en productos: a la tienda le importa cuántas
-  // piezas hay (un producto con 6 unidades son 6). Disponibles = unidades
-  // libres (sin las apartadas); apartadas = unidades en apartados activos;
-  // vendidas = todas las vendidas del producto (soldCount). Los servicios no
-  // tienen piezas.
-  const pieces = products.filter((p) => p.type !== "SERVICE" && p.status !== "Retirado");
-  const availableCount = pieces.reduce(
-    (sum, p) => sum + Math.max(0, p.quantity - (p.reservedCount ?? 0)),
-    0
-  );
-  const apartadoCount = pieces.reduce((sum, p) => sum + (p.reservedCount ?? 0), 0);
-  const vendidoCount = pieces.reduce((sum, p) => sum + (p.soldCount ?? 0), 0);
+  // Etiquetas por PRODUCTO, con el mismo estado que el puntito de cada uno
+  // en la lista (misma prioridad): vendido (rojo), retirado (gris: la dueña
+  // se llevó su mercancía), con apartado (naranja) y disponible (verde).
+  // Cada producto cae en una sola, así que suman lo mismo que el título
+  // "Productos (N)". Antes contaban piezas y no cuadraban con el título, y
+  // la de vendidas dependía de soldCount, que esta página no recibe. Las
+  // piezas en tienda se ven en Corte Mensual.
+  const stateOf = (p: Product) =>
+    p.status === "Vendido"
+      ? "vendido"
+      : isWithdrawn(p)
+        ? "retirado"
+        : (p.reservedCount ?? 0) > 0
+          ? "apartado"
+          : "disponible";
+  const countBy = (state: string) => products.filter((p) => stateOf(p) === state).length;
+  const availableCount = countBy("disponible");
+  const apartadoCount = countBy("apartado");
+  const vendidoCount = countBy("vendido");
+  const retiradoCount = countBy("retirado");
 
   const handleOpenModal = (product: Product) => {
     setSelectedProduct(product);
@@ -149,7 +158,7 @@ export function SupplierProductsList({
           </div>
 
           {products.length > 0 && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {availableCount > 0 && (
                 <Badge
                   variant="default"
@@ -163,7 +172,7 @@ export function SupplierProductsList({
                   variant="default"
                   className="bg-my-orange-light text-my-orange-dark"
                 >
-                  {apartadoCount} {apartadoCount === 1 ? "apartada" : "apartadas"}
+                  {apartadoCount} con apartado
                 </Badge>
               )}
               {vendidoCount > 0 && (
@@ -171,14 +180,19 @@ export function SupplierProductsList({
                   variant="default"
                   className="bg-my-red-light text-my-red-dark"
                 >
-                  {vendidoCount} {vendidoCount === 1 ? "vendida" : "vendidas"}
+                  {vendidoCount} {vendidoCount === 1 ? "vendido" : "vendidos"}
+                </Badge>
+              )}
+              {retiradoCount > 0 && (
+                <Badge variant="default" className="bg-muted text-muted-foreground">
+                  {retiradoCount} {retiradoCount === 1 ? "retirado" : "retirados"}
                 </Badge>
               )}
             </div>
           )}
         </CardHeader>
 
-        <CardContent className="flex-1 min-h-0">
+        <CardContent className="flex flex-1 min-h-0 flex-col">
           {/* Radix envuelve el contenido del viewport en un div con
               `display:table` inline, que lo dimensiona a su ancho natural: por
               eso las filas se salían (borde derecho cortado) y el `truncate`
@@ -186,8 +200,16 @@ export function SupplierProductsList({
               respete el ancho del viewport. El padding derecho va en el
               contenido, no en el Root, para que la barra de scroll no se coma
               el borde de las tarjetas. */}
+          {/* Alto de la lista: en celular fijo (h-100). Desde lg la tarjeta
+              mide lo mismo que Corte Mensual (misma fila de la rejilla), así
+              que la lista llena todo lo que sobra hasta abajo; va en absolute
+              para no estirar la tarjeta con todos sus productos. Antes era
+              h-100 fijo y quedaba un hueco abajo. El absolute va en un div
+              aparte: Radix le pone position: relative en línea al ScrollArea. */}
           {products.length > 0 ? (
-            <ScrollArea className="h-100 [&>[data-slot=scroll-area-viewport]>div]:block!">
+            <div className="relative h-100 lg:h-auto lg:min-h-100 lg:flex-1">
+            <div className="absolute inset-0">
+            <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
               <div className="space-y-2 pr-4">
                 {products.map((product) => (
                   <div
@@ -215,12 +237,15 @@ export function SupplierProductsList({
                           )}
                         </div>
                         {/* Badge de estado en la imagen: rojo=Vendido,
+                            gris=Retirado (la dueña se llevó la mercancía),
                             naranja=tiene apartados, verde=Disponible libre.
                             Tono base (no light/dark): son puntos de 12px sin
                             texto, necesitan el color más saturado para leerse. */}
                         <div className="absolute -top-1 -right-1 z-10">
                           {product.status === "Vendido" ? (
                             <div className="h-3 w-3 bg-my-red rounded-full border-2 border-white" />
+                          ) : isWithdrawn(product) ? (
+                            <div className="h-3 w-3 bg-muted-foreground rounded-full border-2 border-white" />
                           ) : (product.reservedCount ?? 0) > 0 ? (
                             <div className="h-3 w-3 bg-my-orange rounded-full border-2 border-white" />
                           ) : (
@@ -268,6 +293,8 @@ export function SupplierProductsList({
                 ))}
               </div>
             </ScrollArea>
+            </div>
+            </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-100 text-center">
               <div className="rounded-full bg-muted p-6 mb-4">

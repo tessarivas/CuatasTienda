@@ -22,7 +22,9 @@ function parseId(raw: string) {
 //   pasados ya se le entregó al proveedor.
 // - Los productos retirados (soft-delete) también salen, con su estado.
 // - Los servicios no salen (no tienen existencia).
-// - Se omite un producto sin existencia y sin ventas en el periodo.
+// - Se omite un producto sin existencia y sin ventas en el periodo, salvo
+//   que la dueña se haya llevado mercancía en el periodo (un Retiro): ese sí
+//   sale, como retirado, para que el corte muestre qué pasó con él.
 export async function GET(req: Request, { params }: Ctx) {
   const { id: rawId } = await params;
   const supplierId = parseId(rawId);
@@ -69,6 +71,10 @@ export async function GET(req: Request, { params }: Ctx) {
           where: { Sale: { date: { gte: fromRange.from, lt: toRange.to } } },
           select: { quantity: true, finalPrice: true, discount: true },
         },
+        StockMovement: {
+          where: { type: "Retiro", createdAt: { gte: fromRange.from, lt: toRange.to } },
+          select: { id: true },
+        },
       },
     });
 
@@ -87,7 +93,11 @@ export async function GET(req: Request, { params }: Ctx) {
           p.status === "Retirado"
             ? "Retirado"
             : quantity === 0
-              ? "Vendido"
+              ? p.status === "Vendido"
+                ? "Vendido"
+                : // Se retiró la mercancía hasta 0: en el PDF sale como un
+                  // retirado (en gris, "(retirado)"), no como vendido.
+                  "Retirado"
               : available === 0
                 ? "Apartado"
                 : "Disponible";
@@ -103,7 +113,9 @@ export async function GET(req: Request, { params }: Ctx) {
           soldTotal: soldCents / 100,
         };
       })
-      .filter((r) => r.quantity > 0 || r.soldUnits > 0);
+      .filter(
+        (r, i) => r.quantity > 0 || r.soldUnits > 0 || products[i].StockMovement.length > 0
+      );
 
     return NextResponse.json({
       cutoffDay,

@@ -183,9 +183,15 @@ export async function POST(req: Request, { params }: Ctx) {
         },
       });
 
+      // Un "Vendido" (se vendió hasta 0) que recibe piezas vuelve a estar a
+      // la venta. Uno retirado hasta 0 no necesita nada: sigue "Disponible" en
+      // la base y el estado se deduce de la cantidad (lib/products/status.ts).
       const updated = await tx.product.update({
         where: { id: productId },
-        data: { quantity: next },
+        data: {
+          quantity: next,
+          ...(product.status === "Vendido" && next > 0 ? { status: "Disponible" } : {}),
+        },
       });
 
       return { error: null, product: updated, movement };

@@ -108,6 +108,8 @@ export async function GET(_req: Request, { params }: Ctx) {
       quantity: number;
       detail: string | null;
       folio: string | null;
+      // Sólo en ventas: para abrir su ticket desde el historial.
+      saleId: number | null;
       amount: number | null;
       value: number | null;
       user: string | null;
@@ -140,6 +142,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         quantity: m.quantity,
         detail: detail || null,
         folio: null,
+        saleId: null,
         amount: null,
         value: m.type === "Alta" ? valueOf(m.productId, m.quantity) : null,
         user: m.User.name,
@@ -163,6 +166,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         quantity: item.quantity,
         detail: [origin, method, ticketDiscount].filter(Boolean).join(" · "),
         folio: sale.folio,
+        saleId: sale.id,
         amount: Number(item.finalPrice) * item.quantity - Number(item.discount),
         value: null,
         user: sale.User.name,
@@ -185,6 +189,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         quantity: initial,
         detail: "Alta inicial",
         folio: null,
+        saleId: null,
         amount: null,
         value: valueOf(p.id, initial),
         user: p.User?.name ?? null,

@@ -24,7 +24,7 @@ export type SupplierStockReportData = {
     title: string;
     code: string | null;
     price: number;
-    status: string; // Disponible | Apartado | Vendido | Retirado
+    status: string; // Disponible | Apartado | Vendido | Retirado (eliminado o sin mercancía)
     quantity: number;
     reserved: number;
     available: number;

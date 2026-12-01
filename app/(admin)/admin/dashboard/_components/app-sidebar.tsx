@@ -109,10 +109,7 @@ export function AppSidebar({
                   height={24}
                   className="rounded-lg mr-1.5"
                 />
-                <div className="flex flex-col gap-0.5 leading-none">
-                  <span className="font-medium">Cuatas Tienda</span>
-                  <span className="">v1.0.0</span>
-                </div>
+                <span className="font-medium">Cuatas Tienda</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
