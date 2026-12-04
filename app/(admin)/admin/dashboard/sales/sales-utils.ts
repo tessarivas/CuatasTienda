@@ -48,6 +48,15 @@ export const methodLabel = (method: ApiSaleRow["paymentMethod"]) =>
 export const saleCustomer = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
   sale.ServiceOrder?.customerName ?? sale.Client?.name ?? "Público general";
 
+// De dónde vino, para la columna "Origen" del historial (el nombre va en la
+// de "Cliente"): caja, liquidación de un apartado o pedido de servicio.
+export const saleSource = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
+  sale.ServiceOrder
+    ? `Pedido ${sale.ServiceOrder.folio}`
+    : sale.Client
+      ? "Apartado"
+      : "Caja";
+
 export const saleOrigin = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
   sale.ServiceOrder
     ? `Pedido ${sale.ServiceOrder.folio}`

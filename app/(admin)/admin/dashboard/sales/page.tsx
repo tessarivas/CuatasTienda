@@ -45,6 +45,7 @@ import {
   saleArticles,
   saleCustomer,
   saleOrigin,
+  saleSource,
 } from "./sales-utils";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -419,31 +420,32 @@ export default function SalesHistoryPage() {
               saber qué se vendió sin abrir cada venta. table-fixed con
               min-w para que en celular la tabla se deslice en vez de
               encimar columnas. */}
-          <Table className="min-w-[46rem] table-fixed text-center">
+          <Table className="min-w-[54rem] table-fixed text-center">
             <TableHeader className="bg-muted">
               <TableRow>
-                <TableHead className="w-[17%] pl-4 text-center">Fecha y hora</TableHead>
+                <TableHead className="w-[15%] pl-4 text-center">Fecha y hora</TableHead>
                 <TableHead className="text-center">Artículos</TableHead>
+                <TableHead className="w-[12%] text-center">Origen</TableHead>
                 <TableHead className="w-[15%] text-center">Cliente</TableHead>
-                <TableHead className="w-[12%] text-center">Método</TableHead>
-                <TableHead className="w-[15%] pr-4 text-center">Total</TableHead>
+                <TableHead className="w-[11%] text-center">Método</TableHead>
+                <TableHead className="w-[14%] pr-4 text-center">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {!rangeIsValid ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                     La fecha final debe ser igual o posterior a la inicial.
                   </TableCell>
                 </TableRow>
               ) : isLoading ? (
                 <TableRowsSkeleton
                   rows={8}
-                  cells={["text", "text", "text", "text", "end"]}
+                  cells={["text", "text", "text", "text", "text", "end"]}
                 />
               ) : visibleSales.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-12">
+                  <TableCell colSpan={6} className="py-12">
                     <div className="flex flex-col items-center text-center">
                       <div className="rounded-full bg-muted p-6 mb-4">
                         <Receipt className="h-10 w-10 text-muted-foreground" />
@@ -477,6 +479,7 @@ export default function SalesHistoryPage() {
                         {saleArticles(sale)}
                       </span>
                     </TableCell>
+                    <TableCell className="truncate">{saleSource(sale)}</TableCell>
                     <TableCell className="truncate" title={saleCustomer(sale)}>
                       {saleCustomer(sale)}
                     </TableCell>
