@@ -7,6 +7,8 @@ import { type CartItem, type PaymentMethod, type Discount, type Product } from "
 import { ProductGrid } from "./_components/product-grid";
 import { Cart } from "./_components/cart";
 import { SaleCompleteModal } from "./_components/sale-complete-modal";
+import { LayawayModal, type LayawayResult } from "./_components/layaway-modal";
+import { normalizeClient } from "@/lib/clients/normalize";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
@@ -18,7 +20,7 @@ import { type ApiSaleRow } from "../sales/sales-utils";
 type ApiSale = ApiSaleRow;
 
 export default function POSPage() {
-  const { products, setProducts, isLoadingProducts } =
+  const { products, setProducts, isLoadingProducts, clients, setClients } =
     React.useContext(DashboardContext);
 
   const [cart, setCart] = React.useState<CartItem[]>([]);
@@ -179,6 +181,34 @@ export default function POSPage() {
     }
   };
 
+  // Apartar el carrito completo (POST /api/layaways). Al terminar se
+  // reflejan las piezas reservadas y el cliente (nuevo o con su abono) sin
+  // recargar, y el carrito se vacía.
+  const [isLayawayOpen, setIsLayawayOpen] = React.useState(false);
+  const handleLayawayDone = ({ client, pieces }: LayawayResult) => {
+    setProducts((prev) =>
+      prev.map((product) => {
+        const item = cart.find((i) => i.product.id === product.id);
+        return item
+          ? { ...product, reservedCount: (product.reservedCount ?? 0) + item.quantity }
+          : product;
+      })
+    );
+    const updated = normalizeClient(client);
+    setClients((prev) =>
+      prev.some((c) => c.id === updated.id)
+        ? prev.map((c) => (c.id === updated.id ? updated : c))
+        : [...prev, updated]
+    );
+    setIsLayawayOpen(false);
+    setIsCartExpanded(false);
+    setCart([]);
+    setTotalDiscount(undefined);
+    toast.success(
+      `${pieces} ${pieces === 1 ? "pieza apartada" : "piezas apartadas"} para ${client.name}`
+    );
+  };
+
   // Calcular subtotal sin descuentos
   const calculateSubtotal = () => {
     return cart.reduce((total, item) => {
@@ -236,6 +266,7 @@ export default function POSPage() {
       onProcessSale={handleProcessSale}
       sheet={sheet}
       promoFor={promoFor}
+      onLayaway={() => setIsLayawayOpen(true)}
     />
   );
 
@@ -287,6 +318,15 @@ export default function POSPage() {
         isOpen={showCompleteModal}
         onClose={() => setShowCompleteModal(false)}
         sale={lastSale}
+      />
+
+      <LayawayModal
+        isOpen={isLayawayOpen}
+        onClose={() => setIsLayawayOpen(false)}
+        cart={cart}
+        hasDiscounts={calculateItemsDiscount() > 0 || !!totalDiscount}
+        clients={clients}
+        onDone={handleLayawayDone}
       />
     </>
   );

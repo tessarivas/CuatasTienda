@@ -33,6 +33,8 @@ import { StatCard, STAT_ROW } from "../_components/stat-card";
 import { TableRowsSkeleton } from "../_components/skeletons";
 import { TablePagination, usePagination } from "../_components/table-pagination";
 import { SaleDetailModal } from "./_components/sale-detail-modal";
+import { type CancelSaleResult } from "./_components/cancel-sale-dialog";
+import { DashboardContext } from "../layout";
 import { useTodayLabel } from "@/hooks/use-today-label";
 import {
   type ApiSaleRow,
@@ -104,6 +106,7 @@ function periodRange(period: Period, rangeFrom: string, rangeTo: string) {
 
 export default function SalesHistoryPage() {
   const todayLabel = useTodayLabel();
+  const { setProducts } = React.useContext(DashboardContext);
   const [period, setPeriod] = React.useState<Period>("hoy");
   const [rangeFrom, setRangeFrom] = React.useState(() => toDateInput(new Date()));
   const [rangeTo, setRangeTo] = React.useState(() => toDateInput(new Date()));
@@ -228,6 +231,32 @@ export default function SalesHistoryPage() {
     } finally {
       setIsExporting(false);
     }
+  };
+
+  // Venta cancelada (toda o algunas piezas): la tabla y las tarjetas se
+  // recalculan con lo que quedó, y las piezas regresan al inventario de la
+  // caja sin recargar todo. Cancelada completa, desaparece y se cierra.
+  const handleSaleCancelled = ({ sale, returned }: CancelSaleResult) => {
+    const saleId = selectedSale?.id;
+    setSales((prev) =>
+      prev
+        ? sale
+          ? prev.map((s) => (s.id === sale.id ? sale : s))
+          : prev.filter((s) => s.id !== saleId)
+        : prev
+    );
+    setSelectedSale(sale);
+    setProducts((prev) =>
+      prev.map((product) => {
+        const back = returned.find((r) => String(r.productId) === product.id);
+        if (!back || back.type === "SERVICE") return product;
+        return {
+          ...product,
+          quantity: product.quantity + back.quantity,
+          status: product.status === "Vendido" ? ("Disponible" as const) : product.status,
+        };
+      })
+    );
   };
 
   return (
@@ -454,6 +483,7 @@ export default function SalesHistoryPage() {
       <SaleDetailModal
         sale={selectedSale}
         onClose={() => setSelectedSale(null)}
+        onCancelled={handleSaleCancelled}
       />
     </>
   );

@@ -73,7 +73,7 @@ export async function GET(req: Request) {
 
   try {
     const sales = await prisma.sale.findMany({
-      where: { date: { gte: from, lt: to } },
+      where: { date: { gte: from, lt: to }, cancelledAt: null },
       orderBy: { date: "desc" },
       select: SALE_ROW_SELECT,
     });

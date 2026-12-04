@@ -60,7 +60,7 @@ export async function GET() {
       pendingOrderPayments,
     ] = await Promise.all([
       prisma.sale.findMany({
-        where: { date: { gte: windowFrom, lt: windowTo } },
+        where: { date: { gte: windowFrom, lt: windowTo }, cancelledAt: null },
         select: {
           date: true,
           total: true,
@@ -99,6 +99,7 @@ export async function GET() {
       }),
       prisma.sale.findMany({
         where: {
+          cancelledAt: null,
           paymentMethod: { in: ["Tarjeta", "Transferencia"] },
           receiptUrl: null,
           ServiceOrder: { is: null },
@@ -129,6 +130,7 @@ export async function GET() {
         select: { id: true, name: true, businessName: true, cutoffDay: true, createdAt: true },
       }),
       prisma.sale.findMany({
+        where: { cancelledAt: null },
         orderBy: { date: "desc" },
         take: ACTIVITY_LIMIT,
         select: {
@@ -347,7 +349,7 @@ export async function GET() {
     const dateFilter = since ? { date: { gte: since } } : {};
     const [saleCount, paymentCount, orderPaymentCount] = await Promise.all([
       prisma.sale.count({
-        where: { ...dateFilter, paymentMethod: { not: null }, ServiceOrder: { is: null } },
+        where: { ...dateFilter, paymentMethod: { not: null }, ServiceOrder: { is: null }, cancelledAt: null },
       }),
       prisma.payment.count({ where: dateFilter }),
       prisma.serviceOrderPayment.count({ where: dateFilter }),

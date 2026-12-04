@@ -15,7 +15,7 @@ import { CartItemRow } from "./cart-item-row";
 import { type ActivePromotion } from "@/lib/promotions";
 import { DiscountModal } from "./discount-modal";
 import { PaymentModal } from "./payment-modal";
-import { ChevronDown, ChevronUp, ShoppingCart, Percent } from "lucide-react";
+import { ChevronDown, ChevronUp, ShoppingBag, ShoppingCart, Percent } from "lucide-react";
 
 interface CartProps {
   cart: CartItem[];
@@ -35,6 +35,8 @@ interface CartProps {
   sheet?: { expanded: boolean; onToggle: () => void };
   // Promoción vigente para un producto (por su proveedor), o null.
   promoFor?: (product: CartItem["product"]) => ActivePromotion | null;
+  // Apartar todo el carrito para un cliente (modal en pos/page.tsx).
+  onLayaway: () => void;
 }
 
 export function Cart({
@@ -50,6 +52,7 @@ export function Cart({
   onProcessSale,
   sheet,
   promoFor,
+  onLayaway,
 }: CartProps) {
   const collapsed = !!sheet && !sheet.expanded;
   const [showTotalDiscountModal, setShowTotalDiscountModal] = React.useState(false);
@@ -82,6 +85,44 @@ export function Cart({
       setIsProcessing(false);
     }
   };
+
+  // Los servicios no se apartan: con uno en el carrito, "Apartar" se
+  // deshabilita y el tooltip dice por qué.
+  const hasService = cart.some((item) => item.product.type === "SERVICE");
+
+  // Apartar + Cobrar, en la columna y en la hoja plegada.
+  const actions = (
+    <div className="flex gap-2">
+      {hasService ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span tabIndex={0} className="block">
+              <Button variant="outline" size="lg" disabled>
+                <ShoppingBag />
+                Apartar
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-56">
+            Los servicios no se pueden apartar. Quítalos del carrito para apartar
+            lo demás.
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <Button variant="outline" size="lg" className="cursor-pointer" onClick={onLayaway}>
+          <ShoppingBag />
+          Apartar
+        </Button>
+      )}
+      <Button
+        className="flex-1 cursor-pointer"
+        size="lg"
+        onClick={() => setShowPaymentModal(true)}
+      >
+        Cobrar ${total.toFixed(2)}
+      </Button>
+    </div>
+  );
 
   return (
     <>
@@ -123,17 +164,9 @@ export function Cart({
           </div>
         )}
 
-        {/* Plegado: sólo Cobrar. */}
+        {/* Plegado: sólo Apartar y Cobrar. */}
         {collapsed && cart.length > 0 && (
-          <div className="shrink-0 bg-background p-3">
-            <Button
-              className="w-full cursor-pointer"
-              size="lg"
-              onClick={() => setShowPaymentModal(true)}
-            >
-              Cobrar ${total.toFixed(2)}
-            </Button>
-          </div>
+          <div className="shrink-0 bg-background p-3">{actions}</div>
         )}
 
         {/* Items del carrito */}
@@ -249,14 +282,8 @@ export function Cart({
               </Button>
             )}
 
-            {/* Botón de cobrar */}
-            <Button
-              className="w-full cursor-pointer"
-              size="lg"
-              onClick={() => setShowPaymentModal(true)}
-            >
-              Cobrar ${total.toFixed(2)}
-            </Button>
+            {/* Apartar y cobrar */}
+            {actions}
           </div>
         )}
       </div>

@@ -415,6 +415,22 @@ stock. The cart/discount UI still lives in `DashboardContext`, but checkout writ
 - `GET /api/sales?from&to` lists a period's sales (POS + liquidations) for the "Historial de Ventas"
   page (`dashboard/sales/`); method/origin/search filters are client-side so the highlight cards
   always summarize the whole period.
+- **Cancelling a sale** (`POST /api/sales/[id]/cancel`, `{ items: [{ saleItemId, quantity }] }`,
+  migration `sale_cancellation`): only POS sales (not liquidations or service-order sales) of the
+  current or previous store month (`lib/sales/cancel.ts`, shared by UI and server). Whole sale or
+  some pieces. The sale is **rewritten to what was really sold** — `SaleItem.quantity`/`discount`
+  lowered (row deleted at 0), line and ticket discounts prorated, `Sale.total` recomputed — so
+  cutoffs, top products and cash closing need no filters; the pieces go back to stock (quantity +,
+  soldCount −, `Vendido` → `Disponible`). What was removed and the refund go to `SaleCancellation`
+  (+`Item`). With no pieces left the sale gets `cancelledAt` and **disappears**: every query that
+  *lists or counts* sales must filter `cancelledAt: null`. A sale inside an already closed corte
+  adjusts that corte like "Corregir" (cash → cashSales/expected/difference, else bankTotal). The
+  refund is cash handed back; it never shows as a separate line. UI: "Cancelar venta" in the sale
+  detail modal → pick pieces → a second confirmation (`cancel-sale-dialog.tsx`).
+- **Apartar from the POS** (`POST /api/layaways`): "Apartar" next to "Cobrar" reserves the whole
+  cart for an existing or new client, with an optional first abono, in one transaction (all or
+  nothing). One `LayawayItem` per piece at list price; disabled if the cart has a service; warns
+  that discounts/promotions don't carry over (`pos/_components/layaway-modal.tsx`).
 
 ### Service orders ("Pedidos de servicio")
 

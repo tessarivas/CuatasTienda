@@ -21,9 +21,10 @@ export async function POST(req: Request, { params }: Ctx) {
 
   const sale = await prisma.sale.findUnique({
     where: { id },
-    select: { id: true, folio: true, paymentMethod: true },
+    select: { id: true, folio: true, paymentMethod: true, cancelledAt: true },
   });
-  if (!sale) {
+  // Una venta cancelada completa ya no se lista: no lleva comprobante.
+  if (!sale || sale.cancelledAt) {
     return NextResponse.json({ error: "Venta no encontrada" }, { status: 404 });
   }
   if (sale.paymentMethod !== "Tarjeta" && sale.paymentMethod !== "Transferencia") {

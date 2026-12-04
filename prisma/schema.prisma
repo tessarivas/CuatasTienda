@@ -94,12 +94,13 @@ model Product {
   // Sale en la página pública de la tienda (sección "Marcas Locales"). En
   // false el producto se sigue vendiendo igual, sólo no se muestra ahí.
   showOnLanding            Boolean                    @default(true)
-  ServiceOrderItem        ServiceOrderItem[]
+  ServiceOrderItem         ServiceOrderItem[]
   SupplierPromotionProduct SupplierPromotionProduct[]
   // Quién dio de alta el producto (para el "Alta inicial" del historial del
   // negocio). Null en los productos creados antes de guardarlo (2026-10-26).
   createdBy                String?                    @db.Uuid
   User                     User?                      @relation(fields: [createdBy], references: [id])
+  SaleCancellationItem     SaleCancellationItem[]
 }
 
 // Bitácora de entradas y salidas de inventario que NO son ventas: altas de
@@ -127,31 +128,36 @@ model StockMovement {
 // Una venta: de la caja (clientId null) o la liquidación de apartados de un
 // cliente. total = Σ (finalPrice × quantity − discount) de sus items − discount.
 model Sale {
-  id            Int            @id @default(autoincrement())
+  id               Int                @id @default(autoincrement())
   // DDMMYY-NNN: fecha (hora del Pacífico, la tienda está en Baja California) +
   // consecutivo del día, compartido por
   // caja y liquidaciones. Lo genera lib/sales/folio.ts. Nullable sólo para
   // ventas anteriores a esta columna; toda venta nueva lo lleva.
-  folio         String?        @unique
-  total         Decimal        @db.Decimal(10, 2)
+  folio            String?            @unique
+  total            Decimal            @db.Decimal(10, 2)
   // Descuento al total del ticket. Sólo se permite con productos de un solo
   // proveedor (la tienda no reparte descuentos entre proveedores), así que
   // siempre se le carga completo a ese proveedor.
-  discount      Decimal        @default(0) @db.Decimal(10, 2)
+  discount         Decimal            @default(0) @db.Decimal(10, 2)
   // null = liquidación de apartados (se paga con el saldo del cliente).
-  paymentMethod PaymentMethod?
+  paymentMethod    PaymentMethod?
   // Comprobante (imagen en Cloudinary) para tarjeta/transferencia. Se
   // adjunta en el Corte de Caja, no al cobrar; null = pendiente o efectivo.
-  receiptUrl    String?
-  date          DateTime       @default(now())
-  userId        String         @db.Uuid
-  clientId      Int?
-  Client        Client?        @relation(fields: [clientId], references: [id])
-  User          User           @relation(fields: [userId], references: [id])
-  SaleItem      SaleItem[]
-  LayawayItem   LayawayItem[]
+  receiptUrl       String?
+  date             DateTime           @default(now())
+  userId           String             @db.Uuid
+  clientId         Int?
+  Client           Client?            @relation(fields: [clientId], references: [id])
+  User             User               @relation(fields: [userId], references: [id])
+  SaleItem         SaleItem[]
+  LayawayItem      LayawayItem[]
   // Pedido de servicio que se cobró con esta venta (si viene de uno).
-  ServiceOrder  ServiceOrder?
+  ServiceOrder     ServiceOrder?
+  // Venta de caja cancelada completa (todas sus piezas): ya no se lista ni
+  // cuenta en ningún lado; queda por trazabilidad junto con su folio. Ver
+  // SaleCancellation.
+  cancelledAt      DateTime?
+  SaleCancellation SaleCancellation[]
 }
 
 model SaleItem {
@@ -205,6 +211,7 @@ model User {
   ServiceOrderPayment ServiceOrderPayment[]
   SupplierPromotion   SupplierPromotion[]
   Product             Product[]
+  SaleCancellation    SaleCancellation[]
 }
 
 // Corte de caja: uno por día de la tienda (hora del Pacífico). Cubre los
@@ -386,4 +393,37 @@ model SupplierPromotionProduct {
   Product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@id([promotionId, productId])
+}
+
+// Cancelación de piezas de una venta de caja (POST /api/sales/[id]/cancel),
+// casi siempre por un error al cobrar. Los renglones de la venta (SaleItem)
+// se ajustan a lo que de verdad se vendió, así que el corte de caja, el corte
+// del proveedor y los más vendidos no necesitan filtros; este registro guarda
+// qué se quitó, cuánto se le regresó al cliente y quién lo hizo.
+model SaleCancellation {
+  id          Int                    @id @default(autoincrement())
+  saleId      Int
+  // Lo que se le regresó al cliente (ya con la parte proporcional del
+  // descuento al total).
+  amount      Decimal                @db.Decimal(10, 2)
+  createdAt   DateTime               @default(now())
+  cancelledBy String                 @db.Uuid
+  Sale        Sale                   @relation(fields: [saleId], references: [id])
+  User        User                   @relation(fields: [cancelledBy], references: [id])
+  Items       SaleCancellationItem[]
+
+  @@index([saleId])
+}
+
+model SaleCancellationItem {
+  id             Int              @id @default(autoincrement())
+  cancellationId Int
+  productId      Int
+  quantity       Int
+  // Precio unitario de la venta y la parte del descuento del renglón que se
+  // quitó con estas piezas.
+  finalPrice     Decimal          @db.Decimal(10, 2)
+  discount       Decimal          @default(0) @db.Decimal(10, 2)
+  Cancellation   SaleCancellation @relation(fields: [cancellationId], references: [id], onDelete: Cascade)
+  Product        Product          @relation(fields: [productId], references: [id])
 }

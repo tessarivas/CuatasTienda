@@ -25,6 +25,7 @@ async function collect(from: Date, to: Date) {
   const [sales, payments, orderPayments] = await Promise.all([
     prisma.sale.findMany({
       where: {
+        cancelledAt: null,
         date: { gte: from, lt: to },
         paymentMethod: { not: null },
         ServiceOrder: { is: null },
@@ -116,7 +117,7 @@ async function openPeriodStart(today: string) {
 
   const [firstSale, firstPayment] = await Promise.all([
     prisma.sale.findFirst({
-      where: { paymentMethod: { not: null } },
+      where: { paymentMethod: { not: null }, cancelledAt: null },
       orderBy: { date: "asc" },
       select: { date: true },
     }),

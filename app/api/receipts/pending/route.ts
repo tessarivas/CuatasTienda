@@ -14,6 +14,7 @@ export async function GET() {
     const [sales, payments, orderPayments] = await Promise.all([
       prisma.sale.count({
         where: {
+          cancelledAt: null,
           paymentMethod: bank,
           receiptUrl: null,
           date: { lt: startOfToday },

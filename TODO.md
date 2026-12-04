@@ -40,6 +40,16 @@ Cosas ya construidas que falta probar a mano (sin issue en GitHub):
       producto de la página de la tienda (Editar → casilla) y que ya no salga
       en Marcas Locales; subir una foto desde el iPhone y ver que se vea
       nítida.
+- [ ] Cancelar venta (Historial de Ventas → venta → "Cancelar venta"): una
+      completa (desaparece del historial, las piezas vuelven al inventario,
+      baja el corte) y algunas piezas de otra con descuento al total (baja en
+      proporción, el ticket reimpreso sólo trae lo que quedó). Una de un corte
+      ya cerrado: el corte baja su esperado/banco. Una del mes antepasado no
+      debe ofrecer el botón. Migración `sale_cancellation`.
+- [ ] Apartar desde la caja: carrito → "Apartar" con cliente existente, con
+      uno nuevo y con primer abono (efectivo → caja de apartados). Con un
+      servicio en el carrito el botón queda deshabilitado; con descuento sale
+      el aviso de precio de lista.
 
 ## Cliente: cómo se lleva la cuenta (`clients/[id]`, referencia)
 

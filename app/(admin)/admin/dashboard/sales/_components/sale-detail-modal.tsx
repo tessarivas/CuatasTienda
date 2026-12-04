@@ -10,8 +10,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ImageIcon, Loader2, Printer, Receipt } from "lucide-react";
+import { Ban, ImageIcon, Loader2, Printer, Receipt } from "lucide-react";
 import { ReceiptDialog } from "./receipt-dialog";
+import { CancelSaleDialog, type CancelSaleResult } from "./cancel-sale-dialog";
+import { isCancellableSale } from "@/lib/sales/cancel";
 import { type ApiSaleRow, formatSaleDate, methodLabel, saleOrigin } from "../sales-utils";
 import { SaleTicket, TicketPreview } from "../../_components/ticket";
 import { printTicket } from "@/lib/print-ticket";
@@ -20,16 +22,21 @@ import { toast } from "@/lib/toast";
 interface SaleDetailModalProps {
   sale: ApiSaleRow | null;
   onClose: () => void;
+  onCancelled: (result: CancelSaleResult) => void;
 }
 
 // Ticket de una venta del historial: la misma vista que "¡Venta
 // completada!" en la caja (y que la impresión), más el proveedor de cada
-// producto, que sólo se ve aquí y no se imprime. Se puede reimprimir.
-export function SaleDetailModal({ sale, onClose }: SaleDetailModalProps) {
+// producto, que sólo se ve aquí y no se imprime. Se puede reimprimir, y una
+// venta de caja del mes en curso o el anterior se puede cancelar (toda o
+// algunas piezas).
+export function SaleDetailModal({ sale, onClose, onCancelled }: SaleDetailModalProps) {
   const [showReceipt, setShowReceipt] = React.useState(false);
   const [isPrinting, setIsPrinting] = React.useState(false);
+  const [isCancelOpen, setIsCancelOpen] = React.useState(false);
   const ticketRef = React.useRef<HTMLDivElement>(null);
   if (!sale) return null;
+  const canCancel = isCancellableSale(sale);
 
   const handlePrint = async () => {
     if (!ticketRef.current || isPrinting) return;
@@ -47,10 +54,11 @@ export function SaleDetailModal({ sale, onClose }: SaleDetailModalProps) {
   return (
     <>
       <Dialog
-        open={!!sale}
+        open={!!sale && !isCancelOpen}
         onOpenChange={(open) => {
           if (!open) {
             setShowReceipt(false);
+            setIsCancelOpen(false);
             onClose();
           }
         }}
@@ -72,12 +80,22 @@ export function SaleDetailModal({ sale, onClose }: SaleDetailModalProps) {
           </TicketPreview>
 
           <DialogFooter>
+            {canCancel && (
+              <Button
+                variant="outline"
+                className="cursor-pointer text-my-red-dark hover:text-my-red-dark sm:mr-auto"
+                onClick={() => setIsCancelOpen(true)}
+              >
+                <Ban />
+                Cancelar venta
+              </Button>
+            )}
             {/* Comprobante de tarjeta/transferencia, adjuntado en el Corte
                 de Caja. Sin comprobante (pendiente o efectivo) no se ve. */}
             {sale.receiptUrl && (
               <Button
                 variant="outline"
-                className="cursor-pointer sm:mr-auto"
+                className={canCancel ? "cursor-pointer" : "cursor-pointer sm:mr-auto"}
                 onClick={() => setShowReceipt(true)}
               >
                 <ImageIcon />
@@ -96,6 +114,17 @@ export function SaleDetailModal({ sale, onClose }: SaleDetailModalProps) {
         title={`Venta ${sale.folio ?? `#${sale.id}`}`}
         onClose={() => setShowReceipt(false)}
       />
+      {canCancel && (
+        <CancelSaleDialog
+          sale={sale}
+          open={isCancelOpen}
+          onClose={() => setIsCancelOpen(false)}
+          onCancelled={(result) => {
+            setIsCancelOpen(false);
+            onCancelled(result);
+          }}
+        />
+      )}
     </>
   );
 }
