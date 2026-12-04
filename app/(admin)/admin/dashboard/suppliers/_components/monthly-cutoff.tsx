@@ -190,7 +190,7 @@ export function MonthlyCutoff({
             />
             <div className="grid grid-cols-2 gap-3">
               <StatCard
-                color="blue"
+                color="red"
                 icon={Package}
                 title="Piezas en tienda"
                 value={data?.availablePieces ?? 0}
@@ -202,7 +202,7 @@ export function MonthlyCutoff({
                 loading={isLoading}
               />
               <StatCard
-                color="pink"
+                color="blue"
                 icon={ShoppingBag}
                 title="Piezas vendidas"
                 value={data?.unitsSold ?? 0}

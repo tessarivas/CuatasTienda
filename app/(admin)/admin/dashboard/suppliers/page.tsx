@@ -141,7 +141,7 @@ export default function Page() {
             loading={isLoadingSuppliers}
           />
           <StatCard
-            color="blue"
+            color="red"
             icon={Package}
             title="Negocio con más piezas"
             value={topByProducts ? supplierName(topByProducts.supplierId) : "Sin productos"}
@@ -154,7 +154,7 @@ export default function Page() {
             loading={isLoadingProducts || isLoadingSuppliers}
           />
           <StatCard
-            color="green"
+            color="blue"
             icon={TrendingUp}
             title={`Más ventas en ${monthName}`}
             value={topBySales ? supplierName(topBySales.supplierId) : "Sin ventas"}

@@ -47,6 +47,9 @@ export type Client = {
   name: string;
   phone: string;
   balance: number;
+  // Para los filtros de Apartados: último abono (ISO) y piezas apartadas.
+  lastPaymentAt?: string | null;
+  reservedCount?: number;
 };
 
 // Tipos para transacciones (tu sistema existente)

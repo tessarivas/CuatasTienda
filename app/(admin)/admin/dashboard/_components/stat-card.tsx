@@ -5,21 +5,26 @@ import { type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-// Tarjeta blanca con borde gris; sólo la franja del título va de color
-// (fondo -light, texto -dark). Antes toda la tarjeta iba de color y, con
-// varias por página, se sentía pesado.
-const COLORS = {
-  yellow: "bg-my-yellow-light text-my-yellow-dark",
-  blue: "bg-my-blue-light text-my-blue-dark",
-  pink: "bg-my-pink-light text-my-pink-dark",
-  green: "bg-my-green-light text-my-green-dark",
-  purple: "bg-my-purple-light text-my-purple-dark",
-  orange: "bg-my-orange-light text-my-orange-dark",
+// Toda la tarjeta del tono -light, sin franja ni borde, todo centrado:
+// título pequeño en -dark y el valor grande. El ícono va grande y tenue en la
+// esquina, de marca de agua (no junto al título). Antes hubo una versión con
+// franja de color arriba; se cambió en todas las páginas a ésta (la de
+// Inicio). Colores: principales (amarillo, rojo, azul) en el primer renglón;
+// secundarios (verde, morado, naranja) para el renglón de dinero de ventas.
+const SOLID = {
+  yellow: { card: "bg-my-yellow-light", title: "text-my-yellow-dark" },
+  red: { card: "bg-my-red-light", title: "text-my-red-dark" },
+  blue: { card: "bg-my-blue-light", title: "text-my-blue-dark" },
+  pink: { card: "bg-my-pink-light", title: "text-my-pink-dark" },
+  green: { card: "bg-my-green-light", title: "text-my-green-dark" },
+  purple: { card: "bg-my-purple-light", title: "text-my-purple-dark" },
+  orange: { card: "bg-my-orange-light", title: "text-my-orange-dark" },
 } as const;
 
 interface StatCardProps {
-  color: keyof typeof COLORS;
-  icon: LucideIcon;
+  color: keyof typeof SOLID;
+  // Opcional: en Inicio las tarjetas van sin ícono.
+  icon?: LucideIcon;
   title: string;
   // Contenido principal (número, monto o nombre). Si es largo se corta con
   // "…"; `valueTitle` lo muestra completo al pasar el mouse.
@@ -51,31 +56,35 @@ export function StatCard({
   hint,
   loading,
 }: StatCardProps) {
+  const tone = SOLID[color];
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-      {/* Franja de color con ícono y título, centrados. */}
-      <div className={cn("flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium", COLORS[color])}>
-        <Icon className="h-4 w-4 shrink-0" />
-        <span className="truncate">{title}</span>
-      </div>
-      <div className="px-4 py-4 text-center">
-        {/* Cargando: barras grises en el lugar del valor y de la pista, con
-            el mismo alto que el texto real. La pista no se muestra antes de
-            tiempo ("Sin ventas" mientras carga sería falso). */}
-        {loading ? (
-          <>
-            <Skeleton className="mx-auto mt-1 mb-1 h-5 w-24" />
-            <Skeleton className="mx-auto h-3 w-32" />
-          </>
-        ) : (
-          <>
-            <p className="truncate text-xl font-bold" title={valueTitle}>
-              {value}
-            </p>
-            {hint && <p className="truncate text-xs">{hint}</p>}
-          </>
-        )}
-      </div>
+    <div
+      className={cn(
+        "relative flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-5 py-5 text-center",
+        tone.card
+      )}
+    >
+      {Icon && (
+        <Icon
+          aria-hidden
+          strokeWidth={1.5}
+          className={cn("pointer-events-none absolute -right-3 -bottom-4 h-24 w-24 -rotate-12 opacity-15", tone.title)}
+        />
+      )}
+      <p className={cn("relative max-w-full truncate text-sm font-medium", tone.title)}>{title}</p>
+      {loading ? (
+        <>
+          <Skeleton className="mt-2 mb-1.5 h-8 w-32 bg-black/10" />
+          <Skeleton className="h-3 w-36 bg-black/10" />
+        </>
+      ) : (
+        <>
+          <p className="relative mt-1 max-w-full truncate text-3xl font-bold tracking-tight tabular-nums" title={valueTitle}>
+            {value}
+          </p>
+          {hint && <p className="relative max-w-full truncate text-xs text-foreground/70">{hint}</p>}
+        </>
+      )}
     </div>
   );
 }

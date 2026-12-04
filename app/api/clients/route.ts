@@ -2,7 +2,10 @@ import { prisma } from "@/lib/db/client";
 import { NextResponse } from "next/server";
 
 // GET /api/clients?search=<name>
-// Lista los clientes, con filtro opcional case-insensitive por nombre.
+// Lista los clientes, con filtro opcional case-insensitive por nombre. Cada
+// uno trae además, para los filtros de la página de Apartados:
+//   lastPaymentAt: fecha de su último abono (null si nunca ha abonado);
+//   reservedCount: piezas en apartados activos.
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -15,7 +18,31 @@ export async function GET(req: Request) {
       orderBy: { name: "asc" },
     });
 
-    return NextResponse.json(clients);
+    const [lastPayments, reservedItems] = await Promise.all([
+      prisma.payment.groupBy({
+        by: ["clientId"],
+        where: { kind: "Abono" },
+        _max: { date: true },
+      }),
+      prisma.layawayItem.findMany({
+        where: { status: "Activo", Layaway: { status: "Activo" } },
+        select: { Layaway: { select: { clientId: true } } },
+      }),
+    ]);
+    const lastPaymentBy = new Map(lastPayments.map((p) => [p.clientId, p._max.date]));
+    const reservedBy = new Map<number, number>();
+    for (const item of reservedItems) {
+      const id = item.Layaway.clientId;
+      reservedBy.set(id, (reservedBy.get(id) ?? 0) + 1);
+    }
+
+    return NextResponse.json(
+      clients.map((c) => ({
+        ...c,
+        lastPaymentAt: lastPaymentBy.get(c.id) ?? null,
+        reservedCount: reservedBy.get(c.id) ?? 0,
+      }))
+    );
   } catch (err) {
     console.error("GET clientes falló", err);
     return NextResponse.json(

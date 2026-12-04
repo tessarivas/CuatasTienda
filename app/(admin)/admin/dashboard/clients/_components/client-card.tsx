@@ -1,46 +1,40 @@
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { type Client } from "@/lib/data";
-import { User } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface ClientCardProps {
   client: Client;
   onClick: () => void;
 }
 
+// Sólo el nombre y su abono: sin avatar (los clientes nunca tienen foto y
+// el ícono le quitaba vista al nombre cuando se busca a alguien). Con abono,
+// el pie va en verde (-light de fondo, -dark de texto) para distinguirlos.
 export function ClientCard({ client, onClick }: ClientCardProps) {
   const hasBalance = client.balance > 0;
 
   return (
     <Card
       onClick={onClick}
-      className="flex flex-col overflow-hidden hover:shadow-lg transition-shadow cursor-pointer py-0 gap-0"
+      className="flex cursor-pointer flex-col gap-0 overflow-hidden py-0 transition-shadow hover:shadow-lg"
     >
-      <CardContent className="p-4 pt-6 flex flex-col items-center justify-center gap-2 flex-1">
-        {/* Avatar con icono */}
-        <div className="relative">
-          <div className="p-3 rounded-full bg-stone-200">
-            <User className="h-6 w-6 text-stone-600" />
-          </div>
-          {hasBalance && (
-            <div className="absolute -top-0.5 -right-0.5 h-3 w-3 bg-my-green rounded-full border-2 border-background animate-pulse" />
-          )}
-        </div>
-
-        {/* Nombre del cliente */}
-        <p className="text-xl font-semibold truncate">{client.name}</p>
+      <CardContent className="flex flex-1 items-center justify-center px-4 py-6">
+        <p className="truncate text-center text-xl font-semibold" title={client.name}>
+          {client.name}
+        </p>
       </CardContent>
-      <CardFooter className="justify-center text-center bg-stone-100 p-2">
-        {/* Badge de saldo */}
+      <CardFooter
+        className={cn(
+          "justify-center p-2 text-center",
+          hasBalance ? "bg-my-green-light text-my-green-dark" : "bg-muted"
+        )}
+      >
         {hasBalance ? (
-          <Badge
-            variant="secondary"
-            className="text-sm"
-          >
-            Abono: ${client.balance.toLocaleString()}
-          </Badge>
+          <span className="text-sm font-medium">
+            Abono: ${client.balance.toLocaleString("es-MX")}
+          </span>
         ) : (
-          <span className="text-sm text-stone-500">Sin abonar</span>
+          <span className="text-sm text-muted-foreground">Sin abonar</span>
         )}
       </CardFooter>
     </Card>

@@ -6,6 +6,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
 import {
   Activity,
+  ArrowUpRight,
   Clock,
   HandCoins,
   PackageMinus,
@@ -16,10 +17,11 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { type ActivityItem, money } from "./types";
+import { CardActionButton } from "../../suppliers/_components/card-action-button";
 
-// Icono por tipo. Todos con el mismo contorno oscuro y sin relleno (como
-// Pendientes): el icono basta para distinguirlos.
-const OUTLINE = "border border-foreground/70 bg-card text-foreground";
+// Icono por tipo, solo, sin círculo alrededor: el icono basta para
+// distinguirlos. (bg-card sólo tapa la línea que une los renglones.)
+const OUTLINE = "bg-card text-foreground";
 const KIND: Record<ActivityItem["type"], { icon: typeof Receipt; tone: string }> = {
   venta: { icon: Receipt, tone: OUTLINE },
   liquidacion: { icon: HandCoins, tone: OUTLINE },
@@ -29,14 +31,20 @@ const KIND: Record<ActivityItem["type"], { icon: typeof Receipt; tone: string }>
   retiro: { icon: PackageMinus, tone: OUTLINE },
 };
 
-// Línea de tiempo con lo último que pasó en la tienda.
+// "Historial": línea de tiempo con lo último que pasó en la tienda. "Ver"
+// abre el Historial de Ventas completo.
 export function ActivityCard({ activity }: { activity: ActivityItem[] }) {
   return (
     <Card className="h-full min-h-0 gap-4">
       <CardHeader className="shrink-0">
-        <div className="flex items-center gap-2">
-          <Activity className="h-5 w-5" />
-          <CardTitle className="text-lg">Actividad reciente</CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="text-lg">Historial</CardTitle>
+          <CardActionButton asChild>
+            <Link href="/admin/dashboard/sales">
+              Ver
+              <ArrowUpRight />
+            </Link>
+          </CardActionButton>
         </div>
       </CardHeader>
       <CardContent className="flex-1 min-h-0 overflow-y-auto pr-4">
@@ -55,11 +63,11 @@ export function ActivityCard({ activity }: { activity: ActivityItem[] }) {
                 <>
                   <span
                     className={cn(
-                      "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-4 ring-card",
+                      "relative z-10 flex h-8 w-8 shrink-0 items-center justify-center",
                       tone
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    <Icon className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{item.title}</p>

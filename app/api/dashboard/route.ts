@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/db/client";
 import { NextResponse } from "next/server";
-import { storeDayRange, storeDateString } from "@/lib/store-time";
+import { storeDayRange, storeDateString, storeHour } from "@/lib/store-time";
 import { cutoffPeriodFor, effectiveCutoffDay } from "@/lib/suppliers/cutoff";
 
-// Días de la gráfica de ventas (y de "Más vendidos").
-const SERIES_DAYS = 30;
+// Días de la gráfica de ventas (y de "Ventas de Cuatas").
+// 31 y no 30: el día 31 de un mes, el día 1 queda 30 días atrás y hace falta
+// para "Ventas del mes". La gráfica sigue mostrando como máximo 30.
+const SERIES_DAYS = 31;
 // Un corte de proveedor sale en pendientes si termina en estos días o menos…
 const CUTOFF_AHEAD_DAYS = 7;
 // …o si terminó hace estos días o menos (ya se le puede entregar).
@@ -27,6 +29,8 @@ const cents = (value: { toString(): string }) => Math.round(Number(value) * 100)
 //
 // - today / yesterday: lo vendido (caja + liquidaciones), como el Historial
 //   de Ventas.
+// - month: lo vendido en el mes en curso hasta hoy; todayHours: lo de hoy
+//   por hora (pestaña "Hoy" de la gráfica).
 // - series: últimos 30 días por destino del dinero (efectivo, banco y
 //   apartados liquidados con saldo), para la gráfica.
 // - pending: lo que alguien tiene que hacer (corte de hoy, comprobantes,
@@ -60,13 +64,14 @@ export async function GET() {
         select: {
           date: true,
           total: true,
+          discount: true,
           paymentMethod: true,
           SaleItem: {
             select: {
               quantity: true,
               finalPrice: true,
               discount: true,
-              Product: { select: { id: true, title: true } },
+              Product: { select: { supplierId: true } },
             },
           },
         },
@@ -84,10 +89,7 @@ export async function GET() {
       prisma.product.findMany({
         where: { type: "PRODUCT", status: "Disponible" },
         select: {
-          id: true,
-          title: true,
           quantity: true,
-          Supplier: { select: { name: true, businessName: true } },
           _count: {
             select: {
               LayawayItem: { where: { status: "Activo", Layaway: { status: "Activo" } } },
@@ -203,9 +205,32 @@ export async function GET() {
     for (let i = 0; i < SERIES_DAYS; i++) {
       seriesMap.set(addDays(seriesStart, i), { efectivo: 0, banco: 0, apartados: 0, count: 0 });
     }
-    const byProduct = new Map<number, { title: string; units: number; cents: number }>();
+    // Ventas de hoy por hora de la tienda (pestaña "Hoy" de la gráfica).
+    const hours = Array.from({ length: 24 }, () => ({ efectivo: 0, banco: 0, apartados: 0, count: 0 }));
+
+    // Negocios de la tienda misma: los que se llaman "Cuatas …" (Cuatas
+    // Impresiones, Cuatas Ventas y, cuando se dé de alta, Cuatas
+    // Personalizados; aparece solo por el nombre). Por día: lo vendido
+    // (renglón = precio × piezas − descuento; el descuento al ticket se le
+    // carga al negocio, porque sólo se permite con uno solo) y las piezas.
+    const cuatasSuppliers = suppliers
+      .filter((s) => (s.businessName || s.name).trim().toLowerCase().startsWith("cuatas"))
+      .sort((a, b) => a.id - b.id);
+    const seriesIndex = new Map(Array.from(seriesMap.keys(), (d, i) => [d, i]));
+    const cuatasDays = new Map(
+      cuatasSuppliers.map((s) => [s.id, Array.from({ length: SERIES_DAYS }, () => ({ cents: 0, pieces: 0 }))])
+    );
     for (const sale of sales) {
-      const day = seriesMap.get(storeDateString(sale.date));
+      const saleDay = storeDateString(sale.date);
+      if (saleDay === today) {
+        const h = hours[storeHour(sale.date)];
+        const total = cents(sale.total);
+        if (sale.paymentMethod === "Efectivo") h.efectivo += total;
+        else if (sale.paymentMethod === null) h.apartados += total;
+        else h.banco += total;
+        h.count += 1;
+      }
+      const day = seriesMap.get(saleDay);
       if (day) {
         const total = cents(sale.total);
         if (sale.paymentMethod === "Efectivo") day.efectivo += total;
@@ -213,14 +238,20 @@ export async function GET() {
         else day.banco += total;
         day.count += 1;
       }
-      for (const item of sale.SaleItem) {
-        const prev = byProduct.get(item.Product.id);
-        byProduct.set(item.Product.id, {
-          title: item.Product.title,
-          units: (prev?.units ?? 0) + item.quantity,
-          cents:
-            (prev?.cents ?? 0) + cents(item.finalPrice) * item.quantity - cents(item.discount),
-        });
+      const dayIndex = seriesIndex.get(saleDay);
+      if (dayIndex !== undefined) {
+        for (const item of sale.SaleItem) {
+          const days = item.Product.supplierId != null ? cuatasDays.get(item.Product.supplierId) : undefined;
+          if (!days) continue;
+          days[dayIndex].cents += cents(item.finalPrice) * item.quantity - cents(item.discount);
+          days[dayIndex].pieces += item.quantity;
+        }
+        const ticketDiscount = cents(sale.discount);
+        const owner = sale.SaleItem[0]?.Product.supplierId;
+        if (ticketDiscount > 0 && owner != null) {
+          const days = cuatasDays.get(owner);
+          if (days) days[dayIndex].cents -= ticketDiscount;
+        }
       }
     }
     const series = Array.from(seriesMap, ([date, d]) => ({
@@ -233,6 +264,16 @@ export async function GET() {
     const todayPoint = series[series.length - 1];
     const yesterdayPoint = series[series.length - 2];
     const dayTotal = (p: (typeof series)[number]) => p.efectivo + p.banco + p.apartados;
+    // Mes en curso hasta hoy: del día 1 (de la tienda) a hoy.
+    const monthStart = `${today.slice(0, 8)}01`;
+    const monthPoints = series.filter((p) => p.date >= monthStart);
+    const todayHours = hours.map((h, hour) => ({
+      hour,
+      efectivo: h.efectivo / 100,
+      banco: h.banco / 100,
+      apartados: h.apartados / 100,
+      count: h.count,
+    }));
 
     // --- Apartados: piezas, lo que falta por cobrar y quién ya cubre uno ---
     const byClient = new Map<number, { name: string; balance: number; totalCents: number; minCents: number; items: number }>();
@@ -257,25 +298,18 @@ export async function GET() {
       }
     }
 
-    // --- Inventario: piezas libres y lo que está por agotarse ---
+    // --- Inventario: piezas libres ---
+    // (Ya no hay aviso de "por agotarse": muchos productos son piezas únicas
+    // y siempre saldrían todos.)
     let availablePieces = 0;
     let availableProducts = 0;
-    const lowStock: { productId: number; title: string; supplier: string }[] = [];
     for (const p of products) {
       const free = (p.quantity ?? 0) - p._count.LayawayItem;
       if (free > 0) {
         availablePieces += free;
         availableProducts += 1;
       }
-      if (free === 1) {
-        lowStock.push({
-          productId: p.id,
-          title: p.title,
-          supplier: p.Supplier?.businessName || p.Supplier?.name || "Sin negocio",
-        });
-      }
     }
-    lowStock.sort((a, b) => a.title.localeCompare(b.title, "es"));
 
     // --- Cortes de proveedor por entregar (recién terminados) o próximos ---
     const supplierCutoffs: {
@@ -390,7 +424,10 @@ export async function GET() {
         todayTotal: dayTotal(todayPoint),
         todayCount: todayPoint.count,
         yesterdayTotal: dayTotal(yesterdayPoint),
+        monthTotal: Math.round(monthPoints.reduce((sum, p) => sum + dayTotal(p), 0) * 100) / 100,
+        monthCount: monthPoints.reduce((sum, p) => sum + p.count, 0),
       },
+      todayHours,
       reservations: {
         pieces: reservedItems.length,
         clients: byClient.size,
@@ -398,10 +435,12 @@ export async function GET() {
       },
       inventory: { availablePieces, availableProducts },
       series,
-      topProducts: Array.from(byProduct.values())
-        .sort((a, b) => b.units - a.units || b.cents - a.cents)
-        .slice(0, 5)
-        .map((p) => ({ title: p.title, units: p.units, total: p.cents / 100 })),
+      // Alineado con `series` (mismos días, el último es hoy).
+      cuatas: cuatasSuppliers.map((s) => ({
+        supplierId: s.id,
+        name: s.businessName || s.name,
+        days: cuatasDays.get(s.id)!.map((d) => ({ total: d.cents / 100, pieces: d.pieces })),
+      })),
       activity,
       pending: {
         closing,
@@ -430,7 +469,6 @@ export async function GET() {
         ].sort((a, b) => b.date.getTime() - a.date.getTime()),
         supplierCutoffs,
         coverable,
-        lowStock,
         serviceOrders: pendingOrders.map((o) => ({
           id: o.id,
           folio: o.folio,

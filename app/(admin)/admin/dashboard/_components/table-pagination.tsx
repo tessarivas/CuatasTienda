@@ -20,22 +20,24 @@ export const PAGE_SIZE = 10;
 // efecto que pintaría primero la página vieja. Si la lista se achica y la
 // página ya no existe, se queda en la última. Editar un renglón no cambia
 // `resetKey`, así que uno no pierde la página en la que estaba.
-export function usePagination<T>(items: T[], resetKey: string) {
+// `pageSize`: 10 en tablas; en cuadrículas de tarjetas, filas × columnas
+// (p. ej. 16 = 4 filas de 4 en Apartados).
+export function usePagination<T>(items: T[], resetKey: string, pageSize = PAGE_SIZE) {
   const [page, setPage] = React.useState(1);
   const [seenKey, setSeenKey] = React.useState(resetKey);
   if (seenKey !== resetKey) {
     setSeenKey(resetKey);
     setPage(1);
   }
-  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const current = Math.min(page, pageCount);
-  const firstIndex = (current - 1) * PAGE_SIZE;
+  const firstIndex = (current - 1) * pageSize;
   return {
     page: current,
     pageCount,
     setPage,
     firstIndex,
-    pageItems: items.slice(firstIndex, firstIndex + PAGE_SIZE),
+    pageItems: items.slice(firstIndex, firstIndex + pageSize),
     total: items.length,
   };
 }

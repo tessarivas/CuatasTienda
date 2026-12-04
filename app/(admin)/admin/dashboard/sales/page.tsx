@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { StatCard, STAT_ROW } from "../_components/stat-card";
 import { TableRowsSkeleton } from "../_components/skeletons";
+import { TablePagination, usePagination } from "../_components/table-pagination";
 import { SaleDetailModal } from "./_components/sale-detail-modal";
 import { useTodayLabel } from "@/hooks/use-today-label";
 import {
@@ -184,6 +185,13 @@ export default function SalesHistoryPage() {
       s.SaleItem.some((i) => i.Product.title.toLowerCase().includes(term));
     return matchesMethod && matchesOrigin && matchesSearch;
   });
+  // 10 por página, como Inventario; regresa a la 1 al cambiar periodo,
+  // búsqueda o filtros. El PDF y las tarjetas siguen usando todas las
+  // ventas filtradas, no sólo la página.
+  const pagination = usePagination(
+    visibleSales,
+    [period, rangeFrom, rangeTo, searchTerm, methodFilter, originFilter].join("|")
+  );
 
   const isLoading = sales === null && rangeIsValid;
 
@@ -225,59 +233,11 @@ export default function SalesHistoryPage() {
   return (
     <>
       <div className="p-4 space-y-4">
-        {/* Mismo layout que las páginas de lista: título a la izquierda,
-            búsqueda + periodo a la derecha. */}
-        <div className="flex flex-col md:flex-row md:items-center md:gap-4">
-          <h1 className="text-2xl font-bold">Historial de Ventas {todayLabel}</h1>
-          <div className="mt-4 md:mt-0 md:ml-auto flex flex-wrap items-center gap-2">
-            <div className="relative grow">
-              <Input
-                placeholder="Buscar folio o producto..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="max-w-lg pl-10"
-              />
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </div>
-            <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-              <SelectTrigger className="cursor-pointer">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="hoy">Hoy</SelectItem>
-                <SelectItem value="ayer">Ayer</SelectItem>
-                <SelectItem value="semana">Esta semana</SelectItem>
-                <SelectItem value="mes">Este mes</SelectItem>
-                <SelectItem value="rango">Rango personalizado</SelectItem>
-              </SelectContent>
-            </Select>
-            {period === "rango" && (
-              <div className="flex items-center gap-2">
-                <Input
-                  type="date"
-                  value={rangeFrom}
-                  onChange={(e) => setRangeFrom(e.target.value)}
-                  className="w-40"
-                  aria-label="Desde"
-                />
-                <span className="text-sm text-muted-foreground">a</span>
-                <Input
-                  type="date"
-                  value={rangeTo}
-                  onChange={(e) => setRangeTo(e.target.value)}
-                  className="w-40"
-                  aria-label="Hasta"
-                />
-              </div>
-            )}
-          </div>
-        </div>
+        <h1 className="text-2xl font-bold">Historial de Ventas {todayLabel}</h1>
 
-        {/* Highlights (StatCard): arriba el resumen del periodo, abajo el
-            dinero por destino. Apartados en naranja, el color que la app ya
-            usa para "apartado"; el rojo no se usa porque significa deuda. */}
+        {/* Highlights (StatCard): arriba el resumen del periodo en los colores
+            principales (amarillo, rojo, azul); abajo el dinero por destino en
+            los secundarios (verde, morado, naranja). */}
         <div className={STAT_ROW}>
           <StatCard
             color="yellow"
@@ -288,7 +248,7 @@ export default function SalesHistoryPage() {
             loading={isLoading}
           />
           <StatCard
-            color="blue"
+            color="red"
             icon={Wallet}
             title="Total vendido"
             value={formatMoney(totalSold)}
@@ -296,7 +256,7 @@ export default function SalesHistoryPage() {
             loading={isLoading}
           />
           <StatCard
-            color="pink"
+            color="blue"
             icon={Trophy}
             title={`Más vendido ${PERIOD_LABEL[period]}`}
             value={topProduct?.title ?? "Sin ventas"}
@@ -336,9 +296,53 @@ export default function SalesHistoryPage() {
           />
         </div>
 
-        {/* En celular: los dos filtros en un renglón y Exportar abajo, todo a
-            lo ancho. */}
+        {/* Búsqueda, periodo y filtros junto a la tabla (antes la búsqueda y
+            el periodo iban arriba, junto al título). En celular: la búsqueda
+            a lo ancho y lo demás en pares (periodo + método, origen +
+            Exportar); las fechas del rango, a lo ancho. */}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <div className="relative col-span-2 sm:w-64">
+            <Input
+              placeholder="Buscar folio o producto..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-muted-foreground" />
+            </div>
+          </div>
+          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
+            <SelectTrigger className="w-full cursor-pointer sm:w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="hoy">Hoy</SelectItem>
+              <SelectItem value="ayer">Ayer</SelectItem>
+              <SelectItem value="semana">Esta semana</SelectItem>
+              <SelectItem value="mes">Este mes</SelectItem>
+              <SelectItem value="rango">Rango personalizado</SelectItem>
+            </SelectContent>
+          </Select>
+          {period === "rango" && (
+            <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
+              <Input
+                type="date"
+                value={rangeFrom}
+                onChange={(e) => setRangeFrom(e.target.value)}
+                className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                aria-label="Desde"
+              />
+              <span className="text-sm text-muted-foreground">a</span>
+              <Input
+                type="date"
+                value={rangeTo}
+                onChange={(e) => setRangeTo(e.target.value)}
+                className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                aria-label="Hasta"
+              />
+            </div>
+          )}
           <Select
             value={methodFilter}
             onValueChange={(v) => setMethodFilter(v as MethodFilter)}
@@ -369,7 +373,7 @@ export default function SalesHistoryPage() {
           </Select>
           <Button
             variant="outline"
-            className="col-span-2 w-full cursor-pointer sm:ml-auto sm:w-auto"
+            className="w-full cursor-pointer sm:ml-auto sm:w-auto"
             disabled={isLoading || !rangeIsValid || isExporting}
             onClick={handleExport}
           >
@@ -418,7 +422,7 @@ export default function SalesHistoryPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                visibleSales.map((sale) => (
+                pagination.pageItems.map((sale) => (
                   <TableRow
                     key={sale.id}
                     onClick={() => setSelectedSale(sale)}
@@ -443,6 +447,7 @@ export default function SalesHistoryPage() {
               )}
             </TableBody>
           </Table>
+          {sales && <TablePagination {...pagination} />}
         </div>
       </div>
 

@@ -35,8 +35,18 @@ async function collect(from: Date, to: Date) {
         folio: true,
         date: true,
         total: true,
+        discount: true,
         paymentMethod: true,
         receiptUrl: true,
+        // Para repartir la venta por negocio (ver byBusiness en GET).
+        SaleItem: {
+          select: {
+            quantity: true,
+            finalPrice: true,
+            discount: true,
+            Product: { select: { supplierId: true } },
+          },
+        },
       },
     }),
     prisma.payment.findMany({
@@ -62,7 +72,7 @@ async function collect(from: Date, to: Date) {
         method: true,
         kind: true,
         receiptUrl: true,
-        ServiceOrder: { select: { folio: true, customerName: true } },
+        ServiceOrder: { select: { folio: true, customerName: true, supplierId: true } },
       },
     }),
   ]);
@@ -123,6 +133,65 @@ async function openPeriodStart(today: string) {
     : storeDayRange(today)!.from;
 }
 
+// Ventas del corte repartidas por negocio: cada negocio "Cuatas …" (la tienda
+// misma) por separado y todos los demás juntos en "Resto del colectivo". Una
+// venta se reparte por renglón (precio × piezas − descuento); el descuento al
+// ticket va al negocio del ticket (sólo se permite con uno solo). Los pagos de
+// pedidos de servicio van al negocio del pedido (una devolución resta). Los
+// abonos no entran: son saldo de clientes, no venta de un negocio. La suma da
+// lo cobrado en ventas y pedidos (efectivo + banco).
+async function byBusiness(day: Awaited<ReturnType<typeof collect>>) {
+  const suppliers = await prisma.supplier.findMany({
+    select: { id: true, name: true, businessName: true },
+    orderBy: { id: "asc" },
+  });
+  const cuatas = suppliers.filter((s) =>
+    (s.businessName || s.name).trim().toLowerCase().startsWith("cuatas")
+  );
+  const isCuatas = new Set(cuatas.map((s) => s.id));
+  const REST = "resto";
+  const keyOf = (supplierId: number | null | undefined) =>
+    supplierId != null && isCuatas.has(supplierId) ? String(supplierId) : REST;
+
+  const totals = new Map<string, { cents: number; tickets: Set<string> }>();
+  const add = (key: string, cents: number, ticket: string) => {
+    const t = totals.get(key) ?? { cents: 0, tickets: new Set<string>() };
+    t.cents += cents;
+    t.tickets.add(ticket);
+    totals.set(key, t);
+  };
+  const toCents = (d: Prisma.Decimal) => Math.round(Number(d) * 100);
+
+  for (const sale of day.sales) {
+    for (const item of sale.SaleItem) {
+      add(
+        keyOf(item.Product.supplierId),
+        toCents(item.finalPrice) * item.quantity - toCents(item.discount),
+        `venta-${sale.id}`
+      );
+    }
+    const ticketDiscount = toCents(sale.discount);
+    if (ticketDiscount > 0 && sale.SaleItem[0]) {
+      add(keyOf(sale.SaleItem[0].Product.supplierId), -ticketDiscount, `venta-${sale.id}`);
+    }
+  }
+  for (const p of day.orderPayments) {
+    const cents = toCents(p.amount) * (p.kind === "Devolucion" ? -1 : 1);
+    add(keyOf(p.ServiceOrder.supplierId), cents, `pedido-${p.id}`);
+  }
+
+  const row = (key: string, name: string) => ({
+    key,
+    name,
+    total: ((totals.get(key)?.cents ?? 0) / 100).toFixed(2),
+    count: totals.get(key)?.tickets.size ?? 0,
+  });
+  return [
+    ...cuatas.map((s) => row(String(s.id), s.businessName || s.name)),
+    row(REST, "Resto del colectivo"),
+  ];
+}
+
 // GET /api/cash-closing?date=YYYY-MM-DD (por defecto, hoy en la tienda)
 //   - Día con corte: sus cobros en la ventana guardada [periodStart, periodEnd).
 //   - Hoy sin corte: el corte abierto, desde el último cierre hasta ahora.
@@ -172,7 +241,16 @@ export async function GET(req: Request) {
       isToday: date === today,
       periodStart,
       periodEnd: closing ? periodEnd : null,
-      sales: day?.sales ?? [],
+      // Sin los renglones: sólo sirven para byBusiness.
+      sales: (day?.sales ?? []).map((s) => ({
+        id: s.id,
+        folio: s.folio,
+        date: s.date,
+        total: s.total,
+        paymentMethod: s.paymentMethod,
+        receiptUrl: s.receiptUrl,
+      })),
+      byBusiness: day ? await byBusiness(day) : [],
       payments: day?.payments ?? [],
       orderPayments: day?.orderPayments ?? [],
       summary: {

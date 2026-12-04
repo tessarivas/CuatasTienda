@@ -61,3 +61,14 @@ export function storeDateString(instant: Date = new Date()): string {
   const get = (type: string) => parts.find((p) => p.type === type)?.value;
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
+
+// Hora de la tienda (0–23) de un instante, p. ej. para agrupar las ventas de
+// hoy por hora en la gráfica de Inicio.
+export function storeHour(instant: Date): number {
+  const hour = new Intl.DateTimeFormat("en-US", {
+    timeZone: STORE_TIME_ZONE,
+    hourCycle: "h23",
+    hour: "2-digit",
+  }).format(instant);
+  return Number(hour) % 24;
+}

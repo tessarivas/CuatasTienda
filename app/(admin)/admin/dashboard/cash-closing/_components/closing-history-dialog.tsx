@@ -175,7 +175,7 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
             loading={isLoading}
           />
           <StatCard
-            color="blue"
+            color="red"
             icon={Banknote}
             title="Efectivo"
             value={formatMoney(cash)}
@@ -183,7 +183,7 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
             loading={isLoading}
           />
           <StatCard
-            color="pink"
+            color="blue"
             icon={Landmark}
             title="Banco"
             value={formatMoney(bank)}

@@ -133,7 +133,7 @@ export default function ServiceOrdersPage() {
             loading={isLoading}
           />
           <StatCard
-            color="blue"
+            color="red"
             icon={Wallet}
             title="Por cobrar"
             value={money(pending.reduce((sum, o) => sum + orderRest(o), 0))}
@@ -141,7 +141,7 @@ export default function ServiceOrdersPage() {
             loading={isLoading}
           />
           <StatCard
-            color="pink"
+            color="blue"
             icon={HandCoins}
             title="Entregados este mes"
             value={deliveredThisMonth.length}

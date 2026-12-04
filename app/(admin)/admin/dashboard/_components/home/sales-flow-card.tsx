@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { motion } from "motion/react";
-import { BarChart3 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { type SeriesPoint, dayLabel, money } from "./types";
+import { type HourPoint, type SeriesPoint, dayLabel, money } from "./types";
 
-const RANGES = [
+// days = 1 es "Hoy": barras por hora en vez de por día.
+export const RANGES = [
+  { days: 1, label: "Hoy" },
   { days: 7, label: "7 días" },
   { days: 14, label: "14 días" },
   { days: 30, label: "30 días" },
@@ -15,7 +16,8 @@ const RANGES = [
 
 // Mismos colores que las tarjetas de dinero del Historial de Ventas. Las
 // barras van en el tono -light en reposo y en el tono base al pasar el mouse
-// (`bar`); `dot` es el punto de la leyenda, siempre en el tono base.
+// (`bar`); `dot` es el punto de la leyenda, siempre en el tono base. (Se
+// probaron los de la marca, amarillo/azul/rojo, y se regresó a estos.)
 const PARTS = [
   { key: "efectivo", label: "Efectivo", dot: "bg-my-green", bar: "bg-my-green-light group-hover:bg-my-green", ring: "var(--my-green)", track: "var(--my-green-light)" },
   { key: "banco", label: "Banco", dot: "bg-my-purple", bar: "bg-my-purple-light group-hover:bg-my-purple", ring: "var(--my-purple)", track: "var(--my-purple-light)" },
@@ -24,11 +26,23 @@ const PARTS = [
 
 type PartKey = (typeof PARTS)[number]["key"];
 
-// Pestañas con una píldora que se desliza a la opción elegida.
-function SmoothTabs({ value, onChange }: { value: number; onChange: (days: number) => void }) {
+// Pestañas con una píldora que se desliza a la opción elegida. `layoutId`
+// distinto por tarjeta: si dos usaran el mismo, la píldora saltaría de una
+// tarjeta a la otra.
+export function SmoothTabs({
+  value,
+  onChange,
+  ranges = RANGES,
+  layoutId = "sales-range-pill",
+}: {
+  value: number;
+  onChange: (days: number) => void;
+  ranges?: readonly { days: number; label: string }[];
+  layoutId?: string;
+}) {
   return (
     <div className="flex rounded-full bg-muted p-1 text-xs font-medium">
-      {RANGES.map((r) => (
+      {ranges.map((r) => (
         <button
           key={r.days}
           type="button"
@@ -40,7 +54,7 @@ function SmoothTabs({ value, onChange }: { value: number; onChange: (days: numbe
         >
           {value === r.days && (
             <motion.span
-              layoutId="sales-range-pill"
+              layoutId={layoutId}
               className="absolute inset-0 rounded-full bg-foreground"
               transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
             />
@@ -87,12 +101,48 @@ function MoneyRings({ totals, total }: { totals: Record<PartKey, number>; total:
   );
 }
 
-export function SalesFlowCard({ series }: { series: SeriesPoint[] }) {
-  const [days, setDays] = React.useState<number>(7);
-  const [hovered, setHovered] = React.useState<string | null>(null);
+// "13" → "1 p.m." para el eje y el globo de la pestaña Hoy.
+const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "a.m." : "p.m."}`;
 
-  const points = series.slice(-days);
-  const dayTotal = (p: SeriesPoint) => p.efectivo + p.banco + p.apartados;
+// Horas que se dibujan en "Hoy": el horario de la tienda (8 a 17 h) y, si hubo
+// ventas antes o después, se estira hasta ellas.
+function todayWindow(hours: HourPoint[]) {
+  const withSales = hours.filter((h) => h.count > 0).map((h) => h.hour);
+  const from = Math.min(8, ...withSales);
+  const to = Math.max(17, ...withSales);
+  return hours.filter((h) => h.hour >= from && h.hour <= to);
+}
+
+type Point = { key: string; label: string; axis: string; efectivo: number; banco: number; apartados: number; count: number };
+
+export function SalesFlowCard({
+  series,
+  todayHours,
+  yesterdayTotal,
+}: {
+  series: SeriesPoint[];
+  todayHours: HourPoint[];
+  yesterdayTotal: number;
+}) {
+  // Abre en "Hoy": lo del día es lo que más se quiere ver al entrar.
+  const [days, setDays] = React.useState<number>(1);
+  const [hovered, setHovered] = React.useState<string | null>(null);
+  const isToday = days === 1;
+
+  const points: Point[] = isToday
+    ? todayWindow(todayHours).map((h) => ({
+        ...h,
+        key: `h${h.hour}`,
+        label: `${hourLabel(h.hour)} a ${hourLabel((h.hour + 1) % 24)}`,
+        axis: String(h.hour % 12 || 12),
+      }))
+    : series.slice(-days).map((p) => ({
+        ...p,
+        key: p.date,
+        label: dayLabel(p.date),
+        axis: dayLabel(p.date).split(" ")[0],
+      }));
+  const dayTotal = (p: Point) => p.efectivo + p.banco + p.apartados;
   const max = Math.max(...points.map(dayTotal), 1);
   const totals = {
     efectivo: points.reduce((sum, p) => sum + p.efectivo, 0),
@@ -103,24 +153,30 @@ export function SalesFlowCard({ series }: { series: SeriesPoint[] }) {
   const count = points.reduce((sum, p) => sum + p.count, 0);
   // Con 30 barras no caben todas las fechas: sólo algunas.
   const labelEvery = days <= 7 ? 1 : days <= 14 ? 2 : 5;
+  const diff = total - yesterdayTotal;
 
   return (
     <Card className="gap-4">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
-            <CardTitle className="text-lg">Ventas</CardTitle>
-          </div>
+          <CardTitle className="text-lg">Ventas</CardTitle>
           <SmoothTabs value={days} onChange={setDays} />
         </div>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-6 md:flex-row">
           <div className="min-w-0 flex-1">
-            <p className="text-3xl font-bold tabular-nums">{money(total)}</p>
-            <p className="text-sm text-muted-foreground">
-              {count} {count === 1 ? "venta" : "ventas"} en los últimos {days} días
+            {/* El número más grande de Inicio: lo vendido en el rango (hoy
+                al abrir). */}
+            <p className="text-4xl font-bold tracking-tight tabular-nums md:text-5xl">{money(total)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {isToday
+                ? `${count} ${count === 1 ? "venta" : "ventas"} hoy. ${
+                    diff === 0
+                      ? "Igual que ayer"
+                      : `${money(Math.abs(diff))} ${diff > 0 ? "más" : "menos"} que ayer`
+                  }`
+                : `${count} ${count === 1 ? "venta" : "ventas"} en los últimos ${days} días`}
             </p>
 
             {/* Barras apiladas por día. El alto se anima al cambiar de rango. */}
@@ -129,14 +185,14 @@ export function SalesFlowCard({ series }: { series: SeriesPoint[] }) {
                 const t = dayTotal(p);
                 return (
                   <div
-                    key={p.date}
+                    key={p.key}
                     className="group relative flex h-full flex-1 flex-col justify-end"
-                    onMouseEnter={() => setHovered(p.date)}
+                    onMouseEnter={() => setHovered(p.key)}
                     onMouseLeave={() => setHovered(null)}
                   >
-                    {hovered === p.date && (
+                    {hovered === p.key && (
                       <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-36 -translate-x-1/2 rounded-lg border bg-background p-2 text-xs shadow-md">
-                        <p className="font-semibold">{dayLabel(p.date)}</p>
+                        <p className="font-semibold">{p.label}</p>
                         {PARTS.map((part) => (
                           <p key={part.key} className="flex justify-between gap-2 text-muted-foreground">
                             <span>{part.label}</span>
@@ -175,8 +231,8 @@ export function SalesFlowCard({ series }: { series: SeriesPoint[] }) {
             </div>
             <div className="mt-2 flex gap-1 text-[10px] text-muted-foreground">
               {points.map((p, i) => (
-                <span key={p.date} className="flex-1 truncate text-center">
-                  {(points.length - 1 - i) % labelEvery === 0 ? dayLabel(p.date).split(" ")[0] : ""}
+                <span key={p.key} className="flex-1 truncate text-center">
+                  {(points.length - 1 - i) % labelEvery === 0 ? p.axis : ""}
                 </span>
               ))}
             </div>

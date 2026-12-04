@@ -22,6 +22,7 @@ import {
   Loader2,
   Lock,
   Paperclip,
+  Pencil,
   Save,
   Wallet,
 } from "lucide-react";
@@ -76,6 +77,9 @@ type DayData = {
     receiptUrl: string | null;
     ServiceOrder: { folio: string; customerName: string };
   }[];
+  // Ventas y pagos de pedidos repartidos por negocio: los "Cuatas …" y el
+  // resto del colectivo junto. Suma = lo cobrado en ventas y pedidos.
+  byBusiness: { key: string; name: string; total: string; count: number }[];
   summary: { cashSales: string; cashPayments: string; bankTotal: string };
   closing: {
     openingCash: string;
@@ -127,7 +131,11 @@ export default function CashClosingPage() {
 
   const [data, setData] = React.useState<DayData | null>(null);
   const [openingCash, setOpeningCash] = React.useState(DEFAULT_OPENING_CASH);
-  const [countedCash, setCountedCash] = React.useState("");
+  // null = "igual al esperado": el contado viene lleno con el número exacto
+  // y sólo se escribe si no cuadra.
+  const [countedCash, setCountedCash] = React.useState<string | null>(null);
+  // Con el corte ya cerrado todo es de sólo lectura hasta "Corregir".
+  const [editing, setEditing] = React.useState(false);
   const [notes, setNotes] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
   const [uploadingKey, setUploadingKey] = React.useState<string | null>(null);
@@ -147,8 +155,9 @@ export default function CashClosingPage() {
       // Con corte guardado se muestran sus valores (para corregir); si no,
       // fondo de $200 y contado vacío.
       setOpeningCash(json.closing ? String(Number(json.closing.openingCash)) : DEFAULT_OPENING_CASH);
-      setCountedCash(json.closing ? String(Number(json.closing.countedCash)) : "");
+      setCountedCash(json.closing ? String(Number(json.closing.countedCash)) : null);
       setNotes(json.closing?.notes ?? "");
+      setEditing(false);
     } catch {
       toast.error("No se pudo cargar el corte de caja");
     }
@@ -163,11 +172,12 @@ export default function CashClosingPage() {
   const cashPayments = Number(data?.summary.cashPayments ?? 0);
   const bankTotal = Number(data?.summary.bankTotal ?? 0);
   const openingValid = MONEY_PATTERN.test(openingCash.trim());
-  const countedValid = MONEY_PATTERN.test(countedCash.trim());
   // Caja principal: fondo + ventas en efectivo. Los abonos en efectivo van
   // a la caja de apartados, aparte, y no se cuentan aquí.
   const expectedCash = (openingValid ? Number(openingCash) : 0) + cashSales;
-  const difference = countedValid ? Number(countedCash) - expectedCash : null;
+  const countedText = countedCash ?? expectedCash.toFixed(2);
+  const countedValid = MONEY_PATTERN.test(countedText.trim());
+  const difference = countedValid ? Number(countedText) - expectedCash : null;
 
   const bankCharges: BankCharge[] = data
     ? [
@@ -215,7 +225,7 @@ export default function CashClosingPage() {
       const res = await fetch("/api/cash-closing", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date, openingCash, countedCash, notes }),
+        body: JSON.stringify({ date, openingCash, countedCash: countedText, notes }),
       });
       if (!res.ok) {
         const { error: message } = await res.json();
@@ -254,7 +264,7 @@ export default function CashClosingPage() {
         openingCash: openingValid ? Number(openingCash) : 0,
         cashSales,
         expectedCash,
-        countedCash: countedValid ? Number(countedCash) : null,
+        countedCash: countedValid ? Number(countedText) : null,
         cashPayments,
         bankTotal,
         notes,
@@ -353,56 +363,51 @@ export default function CashClosingPage() {
   const noClosing = !!data && !closing && !data.isToday;
   const wasCorrected =
     closing && new Date(closing.updatedAt).getTime() - new Date(closing.closedAt).getTime() > 1000;
+  // Cerrado y sin "Corregir": nada se puede editar.
+  const readOnly = !!closing && !editing;
+
+  // Abonos y devoluciones de clientes, más anticipos de pedidos, como lista
+  // de movimientos: + lo que entró, − lo que se regresó.
+  const ledger = data
+    ? [
+        ...data.payments.map((p) => ({
+          key: `abono-${p.id}`,
+          label: p.kind === "Devolucion" ? `Devolución a ${p.Client.name}` : `Abono de ${p.Client.name}`,
+          method: p.method,
+          date: p.date,
+          amount: (p.kind === "Devolucion" ? -1 : 1) * Number(p.amount),
+        })),
+      ].sort((x, y) => x.date.localeCompare(y.date))
+    : [];
+  const bankPayments = ledger.filter((l) => l.method !== "Efectivo").reduce((sum, l) => sum + l.amount, 0);
+  const businessTotal = (data?.byBusiness ?? []).reduce((sum, b) => sum + Number(b.total), 0);
+
+  const signed = (n: number) => `${n < 0 ? "−" : "+"}${formatMoney(Math.abs(n))}`;
+  const timeOnly = (iso: string) =>
+    new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
 
   return (
     <>
       <div className="p-4 space-y-4">
-        {/* Mismo layout que las páginas de lista; la fecha del día junto al
-            título, como en inventario. */}
-        <div className="flex flex-col md:flex-row md:items-center md:gap-4">
+        {/* Título y, a la derecha, sólo consultas (cortes anteriores, PDF).
+            Cerrar el corte va al final de la página, después de cuadrar. */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-center">
           <div>
             <h1 className="text-2xl font-bold">
               Corte de Caja {isToday ? `Hoy ${todayLabel}` : date.split("-").reverse().join("/")}
             </h1>
-            {/* Leyendas en gris: quién cerró, desde cuándo cuenta el corte
-                abierto y si hubo cobros después del cierre. */}
-            {closing ? (
-              <p className="text-sm text-muted-foreground">
-                Cerrado por {closing.User.name} · {formatTime(closing.closedAt)}
-                {wasCorrected && ` · corregido ${formatTime(closing.updatedAt)}`}
-              </p>
-            ) : data?.periodStart ? (
-              <p className="text-sm text-muted-foreground">
-                Cobros desde {formatTime(data.periodStart)}
-              </p>
-            ) : null}
-            {closing && data && data.lateCount > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {data.lateCount}{" "}
-                {data.lateCount === 1
-                  ? "cobro después del cierre entra al siguiente corte."
-                  : "cobros después del cierre entran al siguiente corte."}
-              </p>
+            {!closing && data?.periodStart && (
+              <p className="text-sm text-muted-foreground">Cobros desde {formatTime(data.periodStart)}</p>
             )}
           </div>
-          {/* En celular a todo lo ancho: los dos de consulta en un renglón y
-              el principal (o "Volver a hoy") solo en el suyo. */}
-          <div className="mt-4 grid grid-cols-2 gap-2 md:mt-0 md:ml-auto md:flex md:flex-wrap md:items-center">
+          <div className="grid grid-cols-2 gap-2 md:ml-auto md:flex md:items-center">
             {!isToday && today && (
-              <Button
-                variant="outline"
-                className="col-span-2 cursor-pointer"
-                onClick={() => setDate(today)}
-              >
+              <Button variant="outline" className="col-span-2 cursor-pointer" onClick={() => setDate(today)}>
                 <ArrowLeft />
                 Volver a hoy
               </Button>
             )}
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              onClick={() => setHistoryOpen(true)}
-            >
+            <Button variant="outline" className="cursor-pointer" onClick={() => setHistoryOpen(true)}>
               <History />
               Cortes anteriores
             </Button>
@@ -415,17 +420,31 @@ export default function CashClosingPage() {
               {isExporting ? <Loader2 className="animate-spin" /> : <FileDown />}
               {isExporting ? "Generando PDF..." : "Exportar"}
             </Button>
-            <Button
-              className="col-span-2 cursor-pointer"
-              disabled={isLoading || isSaving || noClosing || !openingValid || !countedValid}
-              onClick={handleSave}
-              title={!countedValid ? "Escribe el efectivo contado" : undefined}
-            >
-              {closing ? <Save /> : <Lock />}
-              {isSaving ? "Guardando..." : closing ? "Guardar corrección" : "Cerrar corte"}
-            </Button>
           </div>
         </div>
+
+        {/* Ya cerrado: que se note de inmediato. Todo queda de sólo lectura
+            hasta "Corregir". */}
+        {closing && (
+          <div className="flex flex-col gap-3 rounded-xl bg-my-green-light px-5 py-4 text-my-green-dark sm:flex-row sm:items-center">
+            <CheckCircle2 className="h-6 w-6 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{editing ? "Corrigiendo el corte" : "Corte cerrado"}</p>
+              <p className="text-sm">
+                Cerró {closing.User.name} a las {timeOnly(closing.closedAt)}
+                {wasCorrected && ` · corregido ${formatTime(closing.updatedAt)}`}
+                {data && data.lateCount > 0 &&
+                  ` · ${data.lateCount} ${data.lateCount === 1 ? "cobro después del cierre se cuenta" : "cobros después del cierre se cuentan"} en el siguiente corte`}
+              </p>
+            </div>
+            {!editing && (
+              <Button variant="outline" className="cursor-pointer bg-card" onClick={() => setEditing(true)}>
+                <Pencil />
+                Corregir
+              </Button>
+            )}
+          </div>
+        )}
 
         <div className={STAT_ROW}>
           <StatCard
@@ -433,11 +452,11 @@ export default function CashClosingPage() {
             icon={Wallet}
             title="Total cobrado"
             value={formatMoney(cashSales + cashPayments + bankTotal)}
-            hint="Ventas de caja + abonos"
+            hint="Ventas, pedidos y abonos"
             loading={isLoading}
           />
           <StatCard
-            color="blue"
+            color="red"
             icon={Banknote}
             title="Efectivo esperado"
             value={formatMoney(expectedCash)}
@@ -445,7 +464,7 @@ export default function CashClosingPage() {
             loading={isLoading}
           />
           <StatCard
-            color="pink"
+            color="blue"
             icon={Landmark}
             title="Banco"
             value={formatMoney(bankTotal)}
@@ -459,64 +478,233 @@ export default function CashClosingPage() {
             <div className="rounded-full bg-muted p-5 mb-3">
               <History className="h-8 w-8 text-muted-foreground" />
             </div>
-            <p className="font-medium text-muted-foreground">
-              No hubo corte este día.
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Sus cobros se cuentan en el corte siguiente.
-            </p>
+            <p className="font-medium text-muted-foreground">No hubo corte este día.</p>
+            <p className="text-sm text-muted-foreground">Sus cobros se cuentan en el corte siguiente.</p>
           </div>
         )}
 
-        <div className={cn("grid grid-cols-1 lg:grid-cols-2 gap-4", noClosing && "hidden")}>
-          {/* Efectivo: lo que debería haber en caja vs. lo contado. */}
+        <div className={cn("space-y-4", noClosing && "hidden")}>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* 1. Ventas por negocio: cuánto fue de cada negocio de Cuatas y
+                cuánto del resto del colectivo. */}
+            <Card className="gap-4">
+              <CardHeader>
+                <CardTitle className="text-lg">Ventas por negocio</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm">
+                {isLoading ? (
+                  <ListRowsSkeleton rows={3} />
+                ) : (
+                  <>
+                    {data!.byBusiness.map((b) => (
+                      <div key={b.key} className="flex items-center justify-between gap-3 py-2">
+                        <div className="min-w-0">
+                          <p className={cn("truncate font-medium", b.key === "resto" && "text-muted-foreground")}>
+                            {b.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {b.count} {b.count === 1 ? "venta o pedido" : "ventas o pedidos"}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-semibold tabular-nums">{formatMoney(Number(b.total))}</span>
+                      </div>
+                    ))}
+                    <div className="mt-1 flex justify-between border-t-2 border-foreground pt-2 font-bold">
+                      <span>Total en ventas y pedidos</span>
+                      <span className="tabular-nums">{formatMoney(businessTotal)}</span>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* 2. Abonos y devoluciones: lista de movimientos con + y −. */}
+            <Card className="gap-4">
+              <CardHeader>
+                <CardTitle className="text-lg">Abonos de clientes</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm">
+                {isLoading ? (
+                  <ListRowsSkeleton rows={3} />
+                ) : ledger.length === 0 ? (
+                  <p className="py-2 text-muted-foreground">No hubo abonos en este corte.</p>
+                ) : (
+                  <>
+                    <div className="max-h-72 overflow-y-auto pr-1">
+                      {ledger.map((l) => (
+                        <div key={l.key} className="flex items-center justify-between gap-3 py-1.5">
+                          <div className="min-w-0">
+                            <p className="truncate">{l.label}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {l.method} · {formatTime(l.date)}
+                            </p>
+                          </div>
+                          <span
+                            className={cn(
+                              "shrink-0 font-semibold tabular-nums",
+                              l.amount < 0 ? "text-my-red-dark" : "text-my-green-dark"
+                            )}
+                          >
+                            {signed(l.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 space-y-1 border-t-2 border-foreground pt-2">
+                      <div className="flex justify-between font-bold">
+                        <span>Caja de apartados (efectivo)</span>
+                        <span className="tabular-nums">{formatMoney(cashPayments)}</span>
+                      </div>
+                      {bankPayments !== 0 && (
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Por tarjeta o transferencia</span>
+                          <span className="tabular-nums">{formatMoney(bankPayments)}</span>
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        El efectivo de abonos se guarda aparte, no en la caja principal.
+                      </p>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* 3. Tarjeta y transferencia: cada cobro con su comprobante. Sin
+              cobros, una sola línea. */}
+          {!isLoading && bankCharges.length === 0 ? (
+            <div className="flex items-center gap-3 rounded-xl border px-5 py-3 text-sm text-muted-foreground">
+              <Landmark className="h-4 w-4 shrink-0" />
+              No hubo cobros con tarjeta ni transferencia.
+            </div>
+          ) : (
+            <Card className="gap-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-lg">Tarjeta y transferencia</CardTitle>
+                  {!isLoading && <Badge variant="secondary">{bankCharges.length}</Badge>}
+                </div>
+              </CardHeader>
+              <CardContent>
+                {isLoading ? (
+                  <ListRowsSkeleton rows={2} />
+                ) : (
+                  <div className="space-y-1">
+                    {bankCharges.map((charge) => (
+                      <div key={charge.key} className="flex items-center gap-3 border-b py-2 text-sm last:border-b-0">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium" title={charge.label}>{charge.label}</p>
+                          <p className="text-xs text-muted-foreground">{charge.method}</p>
+                        </div>
+                        <span className="shrink-0 font-semibold tabular-nums">{formatMoney(charge.amount)}</span>
+                        {uploadingKey === charge.key ? (
+                          <Button variant="outline" size="sm" disabled className="w-28">
+                            <Loader2 className="animate-spin" />
+                            Subiendo
+                          </Button>
+                        ) : charge.receiptUrl ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Button variant="outline" size="sm" className="w-20 cursor-pointer" onClick={() => setViewing(charge)}>
+                              <CheckCircle2 />
+                              Ver
+                            </Button>
+                            {/* Reemplazar: misma ruta en Cloudinary, sobreescribe. */}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Reemplazar comprobante"
+                              aria-label="Reemplazar comprobante"
+                              className="h-8 w-7 cursor-pointer"
+                              onClick={() => startUpload(charge)}
+                            >
+                              <Paperclip />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button variant="outline" size="sm" className="w-28 cursor-pointer" onClick={() => startUpload(charge)}>
+                            <Paperclip />
+                            Adjuntar
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <p className="pt-2 text-xs text-muted-foreground">
+                      {pendingReceipts > 0
+                        ? `${pendingReceipts} ${pendingReceipts === 1 ? "comprobante pendiente. Se puede adjuntar" : "comprobantes pendientes. Se pueden adjuntar"} después de cerrar.`
+                        : "Todos los comprobantes están adjuntos."}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* 4. Cuadrar la caja principal y cerrar: el último paso, abajo. El
+              contado viene lleno con el número exacto; sólo se cambia si no
+              cuadra. */}
           <Card className="gap-4">
             <CardHeader>
-              <div className="flex items-center gap-2">
-                <Banknote className="h-5 w-5" />
-                <CardTitle className="text-lg">Efectivo</CardTitle>
-              </div>
+              <CardTitle className="text-lg">Cuadrar caja principal</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <div className="flex items-center justify-between gap-4">
-                <label htmlFor="opening-cash" className="text-muted-foreground">
-                  Fondo inicial
-                </label>
+                <label htmlFor="opening-cash" className="text-muted-foreground">Fondo inicial</label>
                 <Input
                   id="opening-cash"
                   type="text"
                   inputMode="decimal"
                   value={openingCash}
+                  disabled={readOnly}
                   onChange={(e) => setOpeningCash(e.target.value)}
                   className={cn("w-32 text-right", !openingValid && "border-my-red")}
                 />
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>+ Ventas y pedidos en efectivo</span>
-                <span className="tabular-nums">{isLoading ? <Skeleton className="inline-block h-4 w-16 align-middle" /> : formatMoney(cashSales)}</span>
+                <span className="tabular-nums">
+                  {isLoading ? <Skeleton className="inline-block h-4 w-16 align-middle" /> : formatMoney(cashSales)}
+                </span>
               </div>
-              <div className="flex justify-between border-t-2 pt-2 font-semibold">
+              <div className="flex justify-between border-t-2 border-foreground pt-2 font-bold">
                 <span>Esperado en caja</span>
-                <span className="tabular-nums">{isLoading ? <Skeleton className="inline-block h-4 w-16 align-middle" /> : formatMoney(expectedCash)}</span>
+                <span className="tabular-nums">
+                  {isLoading ? <Skeleton className="inline-block h-4 w-16 align-middle" /> : formatMoney(expectedCash)}
+                </span>
               </div>
-              <div className="flex items-center justify-between gap-4 pt-1">
+              <div className="flex items-center justify-between gap-4 pt-2">
                 <label htmlFor="counted-cash" className="font-medium">
                   Contado
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {countedCash === null ? "Igual al esperado. Cámbialo si no cuadra." : "Lo que hay en la caja."}
+                  </span>
                 </label>
-                <Input
-                  id="counted-cash"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={countedCash}
-                  onChange={(e) => setCountedCash(e.target.value)}
-                  className="w-32 text-right"
-                />
+                <div className="flex items-center gap-2">
+                  {countedCash !== null && !readOnly && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="cursor-pointer text-xs"
+                      onClick={() => setCountedCash(null)}
+                    >
+                      Usar esperado
+                    </Button>
+                  )}
+                  <Input
+                    id="counted-cash"
+                    type="text"
+                    inputMode="decimal"
+                    value={countedText}
+                    disabled={readOnly}
+                    onChange={(e) => setCountedCash(e.target.value)}
+                    className={cn("w-32 text-right", !countedValid && "border-my-red")}
+                  />
+                </div>
               </div>
               <div className="flex justify-between">
                 <span>Diferencia</span>
                 {difference === null ? (
-                  <span className="text-muted-foreground">Sin contar</span>
+                  <span className="text-muted-foreground">Escribe el contado</span>
                 ) : (
                   <span
                     className={cn(
@@ -533,118 +721,35 @@ export default function CashClosingPage() {
                   </span>
                 )}
               </div>
-              {/* Caja de apartados: el efectivo de abonos (y de "Liquidar
-                  Cuenta") se guarda aparte, así que no entra al esperado de
-                  la caja principal. Sólo informativo: no se cuenta aquí. */}
-              <div className="mt-2 flex justify-between rounded-md border px-3 py-2">
-                <div>
-                  <p className="font-medium">Caja de apartados</p>
-                  <p className="text-xs text-muted-foreground">
-                    Abonos en efectivo. Se guardan aparte, no en la caja principal.
-                  </p>
-                </div>
-                <span className="font-semibold tabular-nums">
-                  {isLoading ? <Skeleton className="inline-block h-4 w-16 align-middle" /> : formatMoney(cashPayments)}
-                </span>
-              </div>
               <Textarea
                 placeholder="Notas del corte (opcional)"
                 value={notes}
+                disabled={readOnly}
                 onChange={(e) => setNotes(e.target.value)}
                 className="mt-2"
                 rows={2}
               />
-            </CardContent>
-          </Card>
-
-          {/* Tarjeta y transferencia: cada cobro con su comprobante. */}
-          <Card className="gap-4">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Landmark className="h-5 w-5" />
-                  <CardTitle className="text-lg">Tarjeta y transferencia</CardTitle>
-                </div>
-                {!isLoading && bankCharges.length > 0 && (
-                  <Badge variant="secondary">{bankCharges.length}</Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <ListRowsSkeleton rows={3} />
-              ) : bankCharges.length === 0 ? (
-                <div className="flex flex-col items-center py-8 text-center">
-                  <div className="rounded-full bg-muted p-5 mb-3">
-                    <Landmark className="h-8 w-8 text-muted-foreground" />
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    No hubo cobros con tarjeta ni transferencia
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {bankCharges.map((charge) => (
-                    <div
-                      key={charge.key}
-                      className="flex items-center gap-3 border-b py-2 text-sm last:border-b-0"
+              {/* La acción va aquí, después de cuadrar. */}
+              {!readOnly && (
+                <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                  {closing && (
+                    <Button
+                      variant="outline"
+                      className="cursor-pointer"
+                      disabled={isSaving}
+                      onClick={() => loadDay(date)}
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium" title={charge.label}>
-                          {charge.label}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{charge.method}</p>
-                      </div>
-                      <span className="shrink-0 font-semibold tabular-nums">
-                        {formatMoney(charge.amount)}
-                      </span>
-                      {uploadingKey === charge.key ? (
-                        <Button variant="outline" size="sm" disabled className="w-28">
-                          <Loader2 className="animate-spin" />
-                          Subiendo
-                        </Button>
-                      ) : charge.receiptUrl ? (
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="w-20 cursor-pointer"
-                            onClick={() => setViewing(charge)}
-                          >
-                            <CheckCircle2 />
-                            Ver
-                          </Button>
-                          {/* Reemplazar: misma ruta en Cloudinary, sobreescribe. */}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Reemplazar comprobante"
-                            aria-label="Reemplazar comprobante"
-                            className="h-8 w-7 cursor-pointer"
-                            onClick={() => startUpload(charge)}
-                          >
-                            <Paperclip />
-                          </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-28 cursor-pointer"
-                          onClick={() => startUpload(charge)}
-                        >
-                          <Paperclip />
-                          Adjuntar
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                  {/* Leyenda en gris, sin color ni rayas largas. */}
-                  <p className="pt-2 text-xs text-muted-foreground">
-                    {pendingReceipts > 0
-                      ? `${pendingReceipts} ${pendingReceipts === 1 ? "comprobante pendiente. Se puede adjuntar" : "comprobantes pendientes. Se pueden adjuntar"} después de cerrar.`
-                      : "Todos los comprobantes están adjuntos."}
-                  </p>
+                      Cancelar
+                    </Button>
+                  )}
+                  <Button
+                    className="cursor-pointer"
+                    disabled={isLoading || isSaving || noClosing || !openingValid || !countedValid}
+                    onClick={handleSave}
+                  >
+                    {isSaving ? <Loader2 className="animate-spin" /> : closing ? <Save /> : <Lock />}
+                    {isSaving ? "Guardando..." : closing ? "Guardar corrección" : "Cerrar corte"}
+                  </Button>
                 </div>
               )}
             </CardContent>

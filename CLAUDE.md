@@ -18,12 +18,15 @@ primary CTA right on the same row, then a 3-card highlights row, then a `grid-co
 md:grid-cols-4` card grid. Keep new list pages consistent with it.
 
 **Highlight cards always use `dashboard/_components/stat-card.tsx` (`StatCard`)** — title + icon,
-main value, small hint below — never a hand-built div. Look: white card with a gray border;
-only a header band with icon + title is colored (`-light` bg, `-dark` text), and the value and
-hint sit centered below in foreground. The whole card used to be colored and felt heavy. Their row uses the `STAT_ROW` class from the
-same file: a one-row swipe carousel on mobile, the 3-column grid from `md:`. Used on suppliers, clients, sales
-history and cash closing. Colors by position: yellow → blue → green on suppliers/clients;
-yellow → blue → pink on sales and cash closing (green/purple/orange for the sales money row). Hints
+main value, small hint below — never a hand-built div. Look (the home page's, used everywhere
+since 2026-12-03): the whole card in the `-light` tone, no border or header band, everything
+centered (small `-dark` title, big value, gray hint) and the icon large and faint in the
+bottom-right corner as a watermark. The earlier looks (fully colored, then a colored header band)
+felt heavy. Their row uses the `STAT_ROW` class from the
+same file: a one-row swipe carousel on mobile, the 3-column grid from `md:`. Used on home, suppliers,
+clients, sales history, cash closing, service orders and the supplier cutoff. Colors by position:
+the brand's **primary** colors yellow → red → blue on every first row; the **secondary** green /
+purple / orange only for the sales-history money row (Efectivo / Banco / Apartados). Hints
 are short plain sentences (no em dashes).
 
 ## Commands
@@ -488,11 +491,14 @@ in `suppliers/[id]`. Period rules live in `lib/suppliers/cutoff.ts` (pure, teste
 
 The "Inicio" page reads everything from one read-only endpoint, `GET /api/dashboard` (store days via
 `lib/store-time.ts`): today vs. yesterday sales, active layaways, free stock, a 30-day series split
-by where the money went (efectivo / banco / apartados), top products, a recent-activity timeline
+by where the money went (efectivo / banco / apartados), "Ventas de Cuatas" (each supplier whose name
+starts with "Cuatas" — the store's own businesses — with its total, Hoy/7/30 días; a new "Cuatas …"
+supplier shows up on its own), a recent-activity timeline
 (sales, abonos, apartados, altas/retiros) and **pendientes** — today's cash closing (open, or
 closed with late cobros), card/transfer receipts without image, supplier cutoffs that just ended
 ("listo", last 3 days) or end within 7 days (each downloads its PDF right there), clients whose
-balance already covers an apartado, and products with one free unit. Its cards live in
+balance already covers an apartado, and service orders to deliver. (No "por agotarse" list: many
+products are one-of-a-kind, so it would always list them all.) Its cards live in
 `dashboard/_components/home/`. Animations use `motion` (`motion/react`), already a dependency:
 sliding tab pill (`layoutId`), Apple-style rings, disclosure rows, self-drawing check. Keep motion
 subtle and colors on the `my-*` tokens.

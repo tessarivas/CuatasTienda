@@ -7,6 +7,9 @@ export type ApiClient = {
   name: string;
   cellphone: string | null;
   currentBalance: string | number;
+  // Sólo en GET /api/clients (no al crear uno).
+  lastPaymentAt?: string | null;
+  reservedCount?: number;
 };
 
 // La UI heredó la forma mock (id:string, phone:string, balance:number).
@@ -17,6 +20,8 @@ export function normalizeClient(c: ApiClient): Client {
     name: c.name,
     phone: c.cellphone ?? "",
     balance: Number(c.currentBalance),
+    lastPaymentAt: c.lastPaymentAt ?? null,
+    reservedCount: c.reservedCount ?? 0,
   };
 }
 

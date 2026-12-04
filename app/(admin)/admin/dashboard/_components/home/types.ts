@@ -8,6 +8,15 @@ export type SeriesPoint = {
   count: number;
 };
 
+// Ventas de hoy en una hora de la tienda (0–23).
+export type HourPoint = {
+  hour: number;
+  efectivo: number;
+  banco: number;
+  apartados: number;
+  count: number;
+};
+
 export type ActivityItem = {
   key: string;
   type: "venta" | "liquidacion" | "abono" | "apartado" | "alta" | "retiro";
@@ -29,11 +38,19 @@ export type SupplierCutoffPending = {
 
 export type DashboardData = {
   today: string;
-  sales: { todayTotal: number; todayCount: number; yesterdayTotal: number };
+  sales: {
+    todayTotal: number;
+    todayCount: number;
+    yesterdayTotal: number;
+    monthTotal: number;
+    monthCount: number;
+  };
+  todayHours: HourPoint[];
   reservations: { pieces: number; clients: number; owed: number };
   inventory: { availablePieces: number; availableProducts: number };
   series: SeriesPoint[];
-  topProducts: { title: string; units: number; total: number }[];
+  // Negocios "Cuatas …"; `days` va alineado con `series` (el último es hoy).
+  cuatas: { supplierId: number; name: string; days: { total: number; pieces: number }[] }[];
   activity: ActivityItem[];
   pending: {
     closing:
@@ -42,7 +59,6 @@ export type DashboardData = {
     receipts: { key: string; label: string; method: string; amount: number; date: string }[];
     supplierCutoffs: SupplierCutoffPending[];
     coverable: { clientId: number; name: string; balance: number; items: number }[];
-    lowStock: { productId: number; title: string; supplier: string }[];
     serviceOrders: { id: number; folio: string; customerName: string; createdAt: string; total: number }[];
   };
 };

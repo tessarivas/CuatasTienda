@@ -8,11 +8,9 @@ import {
   ClipboardList,
   FileDown,
   HandCoins,
-  ListTodo,
   Loader2,
   Lock,
   LockOpen,
-  Package,
   Paperclip,
   Store,
 } from "lucide-react";
@@ -156,7 +154,7 @@ function DetailRow({ children, href }: { children: React.ReactNode; href?: strin
 
 export function PendingCard({ pending }: { pending: DashboardData["pending"] }) {
   const [downloading, setDownloading] = React.useState<string | null>(null);
-  const { closing, receipts, supplierCutoffs, coverable, lowStock, serviceOrders } = pending;
+  const { closing, receipts, supplierCutoffs, coverable, serviceOrders } = pending;
   const readyCutoffs = supplierCutoffs.filter((c) => c.status === "listo").length;
 
   // Acciones que alguien tiene que hacer (para el contador del encabezado).
@@ -191,7 +189,6 @@ export function PendingCard({ pending }: { pending: DashboardData["pending"] }) 
       <CardHeader className="shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ListTodo className="h-5 w-5" />
             <CardTitle className="text-lg">Pendientes</CardTitle>
           </div>
           {actionCount > 0 && <Badge variant="secondary">{actionCount}</Badge>}
@@ -353,23 +350,6 @@ export function PendingCard({ pending }: { pending: DashboardData["pending"] }) 
           </PendingItem>
         )}
 
-        {/* Productos con una sola unidad libre */}
-        {lowStock.length > 0 && (
-          <PendingItem
-            icon={Package}
-            tone="orange"
-            title="Por agotarse"
-            subtitle="Productos con una sola pieza libre"
-            count={lowStock.length}
-          >
-            {lowStock.map((p) => (
-              <DetailRow key={p.productId}>
-                <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                <span className="shrink-0 truncate text-xs text-muted-foreground">{p.supplier}</span>
-              </DetailRow>
-            ))}
-          </PendingItem>
-        )}
       </CardContent>
     </Card>
   );
