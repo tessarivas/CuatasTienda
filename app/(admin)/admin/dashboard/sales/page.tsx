@@ -38,6 +38,8 @@ import { DashboardContext } from "../layout";
 import { useTodayLabel } from "@/hooks/use-today-label";
 import {
   type ApiSaleRow,
+  cancelledAmount,
+  cancelledPieces,
   formatMoney,
   formatSaleDate,
   methodLabel,
@@ -143,8 +145,10 @@ export default function SalesHistoryPage() {
   }, [period, rangeFrom, rangeTo, rangeIsValid]);
 
   // Las tarjetas resumen el periodo completo; método, origen y búsqueda
-  // sólo filtran la tabla.
-  const periodSales = sales ?? [];
+  // sólo filtran la tabla. Las canceladas completas se ven en la tabla pero
+  // no cuentan en nada (tarjetas ni PDF).
+  const allSales = sales ?? [];
+  const periodSales = allSales.filter((s) => !s.cancelledAt);
   const totalSold = periodSales.reduce((sum, s) => sum + Number(s.total), 0);
   // Dinero por destino: efectivo en caja, banco (tarjeta + transferencia) y
   // apartados liquidados con el saldo del cliente (paymentMethod null).
@@ -176,7 +180,7 @@ export default function SalesHistoryPage() {
   })();
 
   const term = searchTerm.trim().toLowerCase();
-  const visibleSales = periodSales.filter((s) => {
+  const visibleSales = allSales.filter((s) => {
     const matchesMethod =
       methodFilter === "todos" || methodLabel(s.paymentMethod) === methodFilter;
     const matchesOrigin =
@@ -185,7 +189,10 @@ export default function SalesHistoryPage() {
     const matchesSearch =
       !term ||
       (s.folio ?? "").toLowerCase().includes(term) ||
-      s.SaleItem.some((i) => i.Product.title.toLowerCase().includes(term));
+      s.SaleItem.some((i) => i.Product.title.toLowerCase().includes(term)) ||
+      s.SaleCancellation.some((c) =>
+        c.Items.some((i) => i.Product.title.toLowerCase().includes(term))
+      );
     return matchesMethod && matchesOrigin && matchesSearch;
   });
   // 10 por página, como Inventario; regresa a la 1 al cambiar periodo,
@@ -216,7 +223,7 @@ export default function SalesHistoryPage() {
         from: toDateInput(from),
         to: toDateInput(lastDay),
         filters,
-        sales: visibleSales.map((s) => ({
+        sales: visibleSales.filter((s) => !s.cancelledAt).map((s) => ({
           folio: s.folio,
           date: s.date,
           origin: saleOrigin(s),
@@ -235,16 +242,9 @@ export default function SalesHistoryPage() {
 
   // Venta cancelada (toda o algunas piezas): la tabla y las tarjetas se
   // recalculan con lo que quedó, y las piezas regresan al inventario de la
-  // caja sin recargar todo. Cancelada completa, desaparece y se cierra.
+  // caja sin recargar todo. Cancelada completa, queda con su etiqueta.
   const handleSaleCancelled = ({ sale, returned }: CancelSaleResult) => {
-    const saleId = selectedSale?.id;
-    setSales((prev) =>
-      prev
-        ? sale
-          ? prev.map((s) => (s.id === sale.id ? sale : s))
-          : prev.filter((s) => s.id !== saleId)
-        : prev
-    );
+    setSales((prev) => (prev ? prev.map((s) => (s.id === sale.id ? sale : s)) : prev));
     setSelectedSale(sale);
     setProducts((prev) =>
       prev.map((product) => {
@@ -465,11 +465,25 @@ export default function SalesHistoryPage() {
                       {saleOrigin(sale)}
                     </TableCell>
                     <TableCell className="text-center tabular-nums">
-                      {sale.SaleItem.reduce((sum, i) => sum + i.quantity, 0)}
+                      {sale.cancelledAt
+                        ? cancelledPieces(sale)
+                        : sale.SaleItem.reduce((sum, i) => sum + i.quantity, 0)}
                     </TableCell>
                     <TableCell>{methodLabel(sale.paymentMethod)}</TableCell>
                     <TableCell className="pr-4 text-center font-semibold tabular-nums">
-                      {formatMoney(Number(sale.total))}
+                      {sale.cancelledAt ? (
+                        // Cancelada completa: lo que se había cobrado, tachado.
+                        <span className="inline-flex items-center gap-2">
+                          <span className="text-muted-foreground line-through">
+                            {formatMoney(cancelledAmount(sale))}
+                          </span>
+                          <span className="rounded bg-my-red-light px-1.5 py-px text-xs font-semibold text-my-red-dark">
+                            Cancelada
+                          </span>
+                        </span>
+                      ) : (
+                        formatMoney(Number(sale.total))
+                      )}
                     </TableCell>
                   </TableRow>
                 ))

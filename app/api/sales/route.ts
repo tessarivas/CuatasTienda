@@ -73,7 +73,9 @@ export async function GET(req: Request) {
 
   try {
     const sales = await prisma.sale.findMany({
-      where: { date: { gte: from, lt: to }, cancelledAt: null },
+      // Incluye las canceladas completas: el historial las muestra como
+      // "Cancelada" (sin sumarlas). El corte y el inicio sí las filtran.
+      where: { date: { gte: from, lt: to } },
       orderBy: { date: "desc" },
       select: SALE_ROW_SELECT,
     });

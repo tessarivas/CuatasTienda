@@ -422,8 +422,11 @@ stock. The cart/discount UI still lives in `DashboardContext`, but checkout writ
   lowered (row deleted at 0), line and ticket discounts prorated, `Sale.total` recomputed — so
   cutoffs, top products and cash closing need no filters; the pieces go back to stock (quantity +,
   soldCount −, `Vendido` → `Disponible`). What was removed and the refund go to `SaleCancellation`
-  (+`Item`). With no pieces left the sale gets `cancelledAt` and **disappears**: every query that
-  *lists or counts* sales must filter `cancelledAt: null`. A sale inside an already closed corte
+  (+`Item`). With no pieces left the sale gets `cancelledAt` (total 0, no rows): **Historial de
+  Ventas still lists it** with a red "Cancelada" tag, the refunded amount struck through, and its
+  cancelled pieces in the detail modal (`SALE_ROW_SELECT` carries `cancelledAt` + `SaleCancellation`),
+  but its cards and PDF skip it; every other query that *lists or counts* sales (corte, Inicio,
+  receipts) must filter `cancelledAt: null`. A partly cancelled sale just shows its new total. A sale inside an already closed corte
   adjusts that corte like "Corregir" (cash → cashSales/expected/difference, else bankTotal). The
   refund is cash handed back; it never shows as a separate line. UI: "Cancelar venta" in the sale
   detail modal → pick pieces → a second confirmation (`cancel-sale-dialog.tsx`).

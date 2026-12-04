@@ -17,10 +17,16 @@ export function cancelWindowStart(now: Date = new Date()): Date {
 // Sólo ventas de caja: las liquidaciones (sin método de pago) se deshacen
 // desde el apartado y las de un pedido de servicio, desde el pedido.
 export function isCancellableSale(
-  sale: { paymentMethod: string | null; ServiceOrder: unknown; date: string | Date },
+  sale: {
+    paymentMethod: string | null;
+    ServiceOrder: unknown;
+    date: string | Date;
+    cancelledAt?: string | Date | null;
+  },
   now: Date = new Date()
 ): boolean {
   return (
+    !sale.cancelledAt &&
     sale.paymentMethod !== null &&
     !sale.ServiceOrder &&
     new Date(sale.date).getTime() >= cancelWindowStart(now).getTime()

@@ -27,8 +27,8 @@ import { toast } from "@/lib/toast";
 import { type ApiSaleRow, formatMoney } from "../sales-utils";
 
 export type CancelSaleResult = {
-  // La venta como quedó; null si se cancelaron todas sus piezas.
-  sale: ApiSaleRow | null;
+  // La venta como quedó (cancelledAt si se cancelaron todas sus piezas).
+  sale: ApiSaleRow;
   // Piezas canceladas por producto, para regresarlas al inventario en pantalla.
   returned: { productId: number; type: "PRODUCT" | "SERVICE"; quantity: number }[];
 };
@@ -100,9 +100,9 @@ export function CancelSaleDialog({ sale, open, onClose, onCancelled }: CancelSal
         setConfirming(false);
         return;
       }
-      const { sale: updated }: { sale: ApiSaleRow | null } = await res.json();
+      const { sale: updated }: { sale: ApiSaleRow } = await res.json();
       toast.success(
-        updated
+        !updated.cancelledAt
           ? `Se cancelaron ${plan.pieces} ${plan.pieces === 1 ? "pieza" : "piezas"} de la venta ${folio}`
           : `Venta ${folio} cancelada`
       );
@@ -228,7 +228,7 @@ export function CancelSaleDialog({ sale, open, onClose, onCancelled }: CancelSal
             </AlertDialogTitle>
             <AlertDialogDescription>
               {isWholeSale
-                ? "La venta desaparecerá del historial y de los cortes. "
+                ? "La venta quedará como cancelada en el historial y ya no contará en el corte. "
                 : `La venta quedará en ${formatMoney(plan.total)}. `}
               {plan.pieces === 1 ? "La pieza regresa" : `Las ${plan.pieces} piezas regresan`} al
               inventario y le devuelves{" "}

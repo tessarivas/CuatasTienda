@@ -25,14 +25,16 @@ function parseId(raw: string) {
 //   - Las piezas vuelven al inventario como si no se hubieran vendido
 //     (quantity +, soldCount −, "Vendido" → "Disponible").
 //   - El dinero se le regresa al cliente en ese momento; no aparece como
-//     devolución en ningún lado: la venta simplemente baja (o desaparece).
+//     devolución en ningún lado: la venta simplemente baja. Cancelada
+//     completa, el Historial de Ventas la muestra como "Cancelada" (sin
+//     sumarla) y del corte y el inicio desaparece.
 //   - Los descuentos bajan en proporción (planCancellation).
 //
 // La venta se ajusta a lo que de verdad se vendió (SaleItem.quantity,
 // discount, Sale.total), así el corte de caja, el corte del proveedor y los
 // más vendidos quedan bien sin filtros extra. Lo que se quitó queda en
-// SaleCancellation(+Item). Sin piezas, la venta queda con cancelledAt y deja
-// de listarse, pero conserva su folio.
+// SaleCancellation(+Item). Sin piezas, la venta queda con cancelledAt (total
+// 0) y conserva su folio.
 //
 // Si la venta cayó en un corte de caja ya cerrado, ese corte se corrige igual
 // que con "Corregir": baja lo cobrado (efectivo o banco) y se recalcula el
@@ -109,8 +111,11 @@ export async function POST(req: Request, { params }: Ctx) {
           },
         },
       });
-      if (!sale || sale.cancelledAt) {
+      if (!sale) {
         return { error: "Venta no encontrada" as const, status: 404 };
+      }
+      if (sale.cancelledAt) {
+        return { error: "Esta venta ya está cancelada" as const, status: 409 };
       }
       if (!isCancellableSale(sale)) {
         return {
@@ -241,7 +246,7 @@ export async function POST(req: Request, { params }: Ctx) {
 
       return {
         error: null,
-        sale: emptied ? null : updated,
+        sale: updated,
         refund: refund.toFixed(2),
         pieces: plan.pieces,
       };

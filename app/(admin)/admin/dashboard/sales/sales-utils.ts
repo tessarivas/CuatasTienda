@@ -8,6 +8,14 @@ export type ApiSaleRow = {
   discount: string;
   paymentMethod: "Efectivo" | "Tarjeta" | "Transferencia" | null;
   receiptUrl: string | null;
+  // Cancelada completa: sigue en el historial con su etiqueta, sin contar.
+  cancelledAt: string | null;
+  SaleCancellation: {
+    createdAt: string;
+    amount: string;
+    User: { name: string };
+    Items: { quantity: number; finalPrice: string; Product: { title: string } }[];
+  }[];
   Client: { id: number; name: string } | null;
   User: { name: string };
   ServiceOrder: { folio: string } | null;
@@ -55,3 +63,14 @@ export const formatSaleDate = (iso: string) =>
     hour: "numeric",
     minute: "2-digit",
   });
+
+// Lo que se regresó al cancelar (todas las cancelaciones de la venta). En una
+// cancelada completa es lo que se había cobrado.
+export const cancelledAmount = (sale: Pick<ApiSaleRow, "SaleCancellation">) =>
+  sale.SaleCancellation.reduce((sum, c) => sum + Number(c.amount), 0);
+
+export const cancelledPieces = (sale: Pick<ApiSaleRow, "SaleCancellation">) =>
+  sale.SaleCancellation.reduce(
+    (sum, c) => sum + c.Items.reduce((n, i) => n + i.quantity, 0),
+    0
+  );
