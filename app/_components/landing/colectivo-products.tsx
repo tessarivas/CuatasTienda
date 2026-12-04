@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Package } from "lucide-react";
 import { money } from "./content";
 import { cn } from "@/lib/utils";
+import { DragMarquee } from "./drag-marquee";
 
 // Lo que regresa GET /api/products?view=public (catálogo público).
 type PublicProduct = {
@@ -20,12 +21,17 @@ const ALL = "__todas__";
 // Mínimo de tarjetas por vuelta: con pocos productos se repiten para que la
 // fila siempre llene la pantalla y el ciclo no deje huecos.
 const MIN_PER_LAP = 10;
-const SECONDS_PER_CARD = 4;
+// Píxeles por segundo (antes ~4 s por tarjeta).
+const SPEED = 55;
+// Negocios que no salen aquí: Cuatas Impresiones vende papelería y
+// servicios de la tienda (copias, refrescos…), no es una marca local.
+const HIDDEN_SUPPLIERS = new Set(["Cuatas Impresiones"]);
 
 // Productos de las marcas locales que hay ahora en la tienda (catálogo
 // público: sólo productos a la venta, sin servicios). Chips para filtrar por
-// proveedor y una fila que corre sola en ciclo; se detiene al pasar el
-// mouse. Si no hay productos o falla, la sección queda sólo con su título.
+// negocio y una fila que corre sola en ciclo, se detiene al pasar el mouse y
+// se puede arrastrar (drag-marquee.tsx). Si no hay productos o falla, la
+// sección queda sólo con su título.
 export function ColectivoProducts() {
   const [products, setProducts] = React.useState<PublicProduct[] | null>(null);
   const [supplier, setSupplier] = React.useState(ALL);
@@ -36,7 +42,10 @@ export function ColectivoProducts() {
     fetch("/api/products?view=public")
       .then((res) => (res.ok ? res.json() : []))
       .then((data: PublicProduct[]) => {
-        if (!cancelled) setProducts(data.filter((p) => p.type === "PRODUCT"));
+        if (!cancelled)
+          setProducts(
+            data.filter((p) => p.type === "PRODUCT" && !(p.supplier && HIDDEN_SUPPLIERS.has(p.supplier)))
+          );
       })
       .catch(() => !cancelled && setProducts([]));
     return () => {
@@ -64,11 +73,10 @@ export function ColectivoProducts() {
   }
   if (products.length === 0) return null;
 
-  // Una vuelta = los productos repetidos hasta llenar; la pista lleva dos
-  // vueltas y se mueve exactamente una (-50%), así el reinicio no se nota.
+  // Una vuelta = los productos repetidos hasta llenar la pantalla (DragMarquee
+  // la pone dos veces para que el ciclo no se note).
   const reps = Math.max(1, Math.ceil(MIN_PER_LAP / Math.max(visible.length, 1)));
   const lap = Array.from({ length: reps }, () => visible).flat();
-  const track = [...lap, ...lap];
 
   return (
     <div>
@@ -89,35 +97,36 @@ export function ColectivoProducts() {
         ))}
       </div>
 
-      <div className="mt-8 overflow-hidden">
-        <div
-          // key: al cambiar de proveedor la fila vuelve a empezar.
-          key={supplier}
-          // La duración va en una variable y la animación en una clase (no en
-          // style), para que hover:paused y motion-reduce puedan ganarle.
-          className="flex w-max gap-4 pl-4 [animation:landing-marquee_var(--lap)_linear_infinite] hover:paused motion-reduce:animate-none"
-          style={{ "--lap": `${lap.length * SECONDS_PER_CARD}s` } as React.CSSProperties}
-        >
-          {track.map((p, i) => (
-            <article key={`${p.id}-${i}`} className="w-48 shrink-0 md:w-56" aria-hidden={i >= visible.length || undefined}>
-              <div className="relative aspect-square overflow-hidden rounded-3xl bg-black/5">
-                {p.picture ? (
-                  <Image src={p.picture} alt={p.title} fill sizes="224px" className="object-cover" />
-                ) : (
-                  <div className="flex h-full items-center justify-center">
-                    <Package className="h-10 w-10 text-black/30" />
-                  </div>
-                )}
-              </div>
-              <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-5" title={p.title}>
-                {p.title}
-              </h3>
-              <p className="text-xs text-black/60">{p.supplier}</p>
-              <p className="font-bold">{money(Number(p.price))}</p>
-            </article>
-          ))}
-        </div>
-      </div>
+      <DragMarquee
+        // key: al cambiar de negocio la fila vuelve a empezar.
+        key={supplier}
+        className="mt-8"
+        trackClassName="gap-4 pl-4"
+        items={lap}
+        speed={SPEED}
+        renderItem={(p, i, clone) => (
+          <article
+            key={`${clone ? "b" : "a"}-${p.id}-${i}`}
+            className="w-48 shrink-0 md:w-56"
+            aria-hidden={clone || i >= visible.length || undefined}
+          >
+            <div className="relative aspect-square overflow-hidden rounded-3xl bg-black/5">
+              {p.picture ? (
+                <Image src={p.picture} alt={p.title} fill draggable={false} sizes="224px" className="object-cover" />
+              ) : (
+                <div className="flex h-full items-center justify-center">
+                  <Package className="h-10 w-10 text-black/30" />
+                </div>
+              )}
+            </div>
+            <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-5" title={p.title}>
+              {p.title}
+            </h3>
+            <p className="text-xs text-black/60">{p.supplier}</p>
+            <p className="font-bold">{money(Number(p.price))}</p>
+          </article>
+        )}
+      />
     </div>
   );
 }
