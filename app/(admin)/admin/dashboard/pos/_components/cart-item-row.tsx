@@ -113,11 +113,15 @@ export function CartItemRow({
           >
             <Minus className="h-3 w-3" />
           </Button>
+          {/* shrink-0: con un total largo ($250.00) el Input (min-w-0) se
+              encogía y las flechitas del navegador tapaban el número. Sin
+              flechitas: para eso están − y +. */}
           <Input
             type="number"
             value={item.quantity}
             onChange={handleQuantityChange}
-            className="h-8 w-16 text-center"
+            aria-label="Cantidad"
+            className="h-8 w-12 shrink-0 px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             min={1}
             {...(isService ? {} : { max: maxQuantity })}
           />

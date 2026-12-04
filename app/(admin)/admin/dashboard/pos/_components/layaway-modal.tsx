@@ -131,7 +131,7 @@ export function LayawayModal({
   return (
     // Mientras guarda no se puede cerrar (ni con Esc ni clic afuera).
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSaving && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
+      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg md:max-w-3xl">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5" />
@@ -142,9 +142,11 @@ export function LayawayModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1">
+        {/* Dos columnas desde md: (cliente | lo que se aparta + abono) para
+            que el modal crezca a lo ancho y no a lo alto. En celular, una. */}
+        <div className="-mx-1 grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto px-1 md:grid-cols-2 md:gap-6">
           {/* Cliente */}
-          <section className="flex flex-col gap-3">
+          <section className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Cliente</h3>
               <div className="flex rounded-md border p-0.5 text-sm">
@@ -171,7 +173,7 @@ export function LayawayModal({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <div className="max-h-48 overflow-y-auto rounded-lg border">
+                <div className="max-h-48 overflow-y-auto rounded-lg border md:max-h-72">
                   {filteredClients.length === 0 ? (
                     <p className="p-4 text-center text-sm text-muted-foreground">
                       No se encontraron clientes.
@@ -224,7 +226,8 @@ export function LayawayModal({
             )}
           </section>
 
-          <Separator />
+          <div className="flex min-w-0 flex-col gap-5 md:border-l md:pl-6">
+          <Separator className="md:hidden" />
 
           {/* Lo que se aparta, a precio de lista */}
           <section className="flex flex-col gap-2">
@@ -289,6 +292,7 @@ export function LayawayModal({
           </section>
 
           {error && <p className="text-sm text-my-red-dark">{error}</p>}
+          </div>
         </div>
 
         <DialogFooter className="shrink-0">
