@@ -43,6 +43,7 @@ import {
   formatSaleDate,
   methodLabel,
   saleArticles,
+  saleCustomer,
   saleOrigin,
 } from "./sales-utils";
 import { toast } from "@/lib/toast";
@@ -189,6 +190,7 @@ export default function SalesHistoryPage() {
       (originFilter === "caja" ? s.Client === null : s.Client !== null);
     const matchesSearch =
       !term ||
+      saleCustomer(s).toLowerCase().includes(term) ||
       (s.folio ?? "").toLowerCase().includes(term) ||
       s.SaleItem.some((i) => i.Product.title.toLowerCase().includes(term)) ||
       s.SaleCancellation.some((c) =>
@@ -333,7 +335,7 @@ export default function SalesHistoryPage() {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <div className="relative col-span-2 sm:w-64">
             <Input
-              placeholder="Buscar folio o producto..."
+              placeholder="Buscar folio, producto o cliente..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-10"
@@ -421,8 +423,8 @@ export default function SalesHistoryPage() {
             <TableHeader className="bg-muted">
               <TableRow>
                 <TableHead className="w-[17%] pl-4 text-center">Fecha y hora</TableHead>
-                <TableHead className="text-left">Artículos</TableHead>
-                <TableHead className="w-[15%] text-center">Origen</TableHead>
+                <TableHead className="text-center">Artículos</TableHead>
+                <TableHead className="w-[15%] text-center">Cliente</TableHead>
                 <TableHead className="w-[12%] text-center">Método</TableHead>
                 <TableHead className="w-[15%] pr-4 text-center">Total</TableHead>
               </TableRow>
@@ -462,7 +464,7 @@ export default function SalesHistoryPage() {
                     className="cursor-pointer"
                   >
                     <TableCell className="pl-4">{formatSaleDate(sale.date)}</TableCell>
-                    <TableCell className="text-left">
+                    <TableCell>
                       {/* Hasta dos renglones; el texto completo al pasar el
                           mouse. Cancelada: lo que tenía, tachado. */}
                       <span
@@ -475,8 +477,8 @@ export default function SalesHistoryPage() {
                         {saleArticles(sale)}
                       </span>
                     </TableCell>
-                    <TableCell className="truncate" title={saleOrigin(sale)}>
-                      {saleOrigin(sale)}
+                    <TableCell className="truncate" title={saleCustomer(sale)}>
+                      {saleCustomer(sale)}
                     </TableCell>
                     <TableCell>{methodLabel(sale.paymentMethod)}</TableCell>
                     <TableCell className="pr-4 text-center font-semibold tabular-nums">

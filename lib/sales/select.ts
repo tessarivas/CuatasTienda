@@ -36,7 +36,7 @@ export const SALE_ROW_SELECT = {
   Client: { select: { id: true, name: true } },
   User: { select: { name: true } },
   // Si la venta es de un pedido de servicio (se creó al quedar pagado).
-  ServiceOrder: { select: { folio: true } },
+  ServiceOrder: { select: { folio: true, customerName: true } },
   SaleItem: {
     select: {
       id: true,

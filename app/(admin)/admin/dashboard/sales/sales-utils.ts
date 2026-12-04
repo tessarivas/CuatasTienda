@@ -18,7 +18,7 @@ export type ApiSaleRow = {
   }[];
   Client: { id: number; name: string } | null;
   User: { name: string };
-  ServiceOrder: { folio: string } | null;
+  ServiceOrder: { folio: string; customerName: string } | null;
   SaleItem: {
     id: number;
     quantity: number;
@@ -42,6 +42,12 @@ export const methodLabel = (method: ApiSaleRow["paymentMethod"]) =>
   method ?? "Abonos";
 
 // De dónde vino la venta: caja, liquidación de un apartado o pedido de servicio.
+// Quién compró, para la columna "Cliente" del historial: el cliente del
+// apartado, el de un pedido de servicio, o "Público general" en caja (la
+// caja no pide nombre).
+export const saleCustomer = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
+  sale.ServiceOrder?.customerName ?? sale.Client?.name ?? "Público general";
+
 export const saleOrigin = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
   sale.ServiceOrder
     ? `Pedido ${sale.ServiceOrder.folio}`
