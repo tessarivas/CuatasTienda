@@ -22,7 +22,9 @@ import { toast } from "@/lib/toast";
 interface SaleDetailModalProps {
   sale: ApiSaleRow | null;
   onClose: () => void;
-  onCancelled: (result: CancelSaleResult) => void;
+  // Sin esto (p. ej. el ticket abierto desde los movimientos de un negocio)
+  // no se ofrece "Cancelar venta": esa pantalla no sabría actualizarse.
+  onCancelled?: (result: CancelSaleResult) => void;
 }
 
 // Ticket de una venta del historial: la misma vista que "¡Venta
@@ -36,7 +38,7 @@ export function SaleDetailModal({ sale, onClose, onCancelled }: SaleDetailModalP
   const [isCancelOpen, setIsCancelOpen] = React.useState(false);
   const ticketRef = React.useRef<HTMLDivElement>(null);
   if (!sale) return null;
-  const canCancel = isCancellableSale(sale);
+  const canCancel = !!onCancelled && isCancellableSale(sale);
 
   const handlePrint = async () => {
     if (!ticketRef.current || isPrinting) return;
@@ -121,7 +123,7 @@ export function SaleDetailModal({ sale, onClose, onCancelled }: SaleDetailModalP
           onClose={() => setIsCancelOpen(false)}
           onCancelled={(result) => {
             setIsCancelOpen(false);
-            onCancelled(result);
+            onCancelled?.(result);
           }}
         />
       )}
