@@ -183,7 +183,11 @@ export function LayawayModal({
                       <button
                         key={client.id}
                         type="button"
-                        onClick={() => setSelectedId(client.id)}
+                        // Otro clic sobre el elegido lo quita.
+                        onClick={() =>
+                          setSelectedId((prev) => (prev === client.id ? null : client.id))
+                        }
+                        aria-pressed={selectedId === client.id}
                         className={cn(
                           "flex w-full cursor-pointer items-center gap-3 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted/50",
                           selectedId === client.id && "bg-muted"
@@ -203,7 +207,7 @@ export function LayawayModal({
                 </div>
               </>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="layaway-name">Nombre</Label>
                   <Input
