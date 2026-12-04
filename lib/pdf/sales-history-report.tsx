@@ -26,7 +26,7 @@ export type SalesHistoryReportData = {
     date: string;
     origin: string; // "Caja" o el nombre del cliente
     products: string;
-    method: string; // Efectivo, Tarjeta, Transferencia o Saldo
+    method: string; // Efectivo, Tarjeta, Transferencia o Abonos
     total: number;
   }[];
 };
@@ -53,7 +53,7 @@ export function SalesHistoryDocument({
   const by = { efectivo: 0, banco: 0, saldo: 0 };
   for (const s of data.sales) {
     if (s.method === "Efectivo") by.efectivo += s.total;
-    else if (s.method === "Saldo") by.saldo += s.total;
+    else if (s.method === "Abonos") by.saldo += s.total;
     else by.banco += s.total;
   }
 
@@ -83,7 +83,7 @@ export function SalesHistoryDocument({
         items={[
           { label: "Efectivo", value: pdfMoney(by.efectivo), hint: "En caja" },
           { label: "Banco", value: pdfMoney(by.banco), hint: "Tarjeta y transferencia" },
-          { label: "Apartados", value: pdfMoney(by.saldo), hint: "Liquidados con saldo" },
+          { label: "Apartados", value: pdfMoney(by.saldo), hint: "Liquidados con abonos" },
         ]}
       />
 

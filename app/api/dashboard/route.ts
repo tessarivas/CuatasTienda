@@ -381,7 +381,7 @@ export async function GET() {
           type: s.paymentMethod ? "venta" : "liquidacion",
           date: s.date,
           title: s.paymentMethod ? `Venta ${s.folio ?? `#${s.id}`}` : `Liquidación de ${s.Client?.name ?? "cliente"}`,
-          detail: `${units} ${units === 1 ? "pieza" : "piezas"} · ${s.paymentMethod ?? "Saldo"}`,
+          detail: `${units} ${units === 1 ? "pieza" : "piezas"} · ${s.paymentMethod ?? "Abonos"}`,
           amount: Number(s.total),
           href: s.Client && !s.paymentMethod ? `/admin/dashboard/clients/${s.Client.id}` : "/admin/dashboard/sales",
         };

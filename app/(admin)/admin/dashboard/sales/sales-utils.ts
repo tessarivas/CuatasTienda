@@ -36,10 +36,10 @@ export type ApiSaleRow = {
   }[];
 };
 
-// "Saldo" para liquidaciones: el dinero real entró antes como abono (con su
+// "Abonos" para liquidaciones: el dinero real entró antes como abono (con su
 // propio método), aquí sólo se usó el saldo del cliente.
 export const methodLabel = (method: ApiSaleRow["paymentMethod"]) =>
-  method ?? "Saldo";
+  method ?? "Abonos";
 
 // De dónde vino la venta: caja, liquidación de un apartado o pedido de servicio.
 export const saleOrigin = (sale: Pick<ApiSaleRow, "Client" | "ServiceOrder">) =>
@@ -69,8 +69,12 @@ export const formatSaleDate = (iso: string) =>
 export const cancelledAmount = (sale: Pick<ApiSaleRow, "SaleCancellation">) =>
   sale.SaleCancellation.reduce((sum, c) => sum + Number(c.amount), 0);
 
-export const cancelledPieces = (sale: Pick<ApiSaleRow, "SaleCancellation">) =>
-  sale.SaleCancellation.reduce(
-    (sum, c) => sum + c.Items.reduce((n, i) => n + i.quantity, 0),
-    0
-  );
+// Qué se vendió, para la tabla: "Aretes ×2, Collar ×1". De una cancelada
+// completa, lo que tenía (sus renglones ya no existen).
+export const saleArticles = (sale: Pick<ApiSaleRow, "SaleItem" | "SaleCancellation" | "cancelledAt">) =>
+  (sale.cancelledAt
+    ? sale.SaleCancellation.flatMap((c) =>
+        c.Items.map((i) => `${i.Product.title} ×${i.quantity}`)
+      )
+    : sale.SaleItem.map((i) => `${i.description ?? i.Product.title} ×${i.quantity}`)
+  ).join(", ");

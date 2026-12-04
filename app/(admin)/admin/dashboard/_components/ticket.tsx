@@ -162,7 +162,7 @@ export const SaleTicket = React.forwardRef<
       <Row label="TOTAL" value={money(Number(sale.total))} bold className="text-[13px]" />
       <Row
         label="Pago"
-        value={isLiquidation ? "Saldo del cliente" : sale.paymentMethod}
+        value={isLiquidation ? "Abonos del cliente" : sale.paymentMethod}
       />
     </TicketPaper>
   );

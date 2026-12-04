@@ -153,7 +153,7 @@ export async function GET(_req: Request, { params }: Ctx) {
       add(sold, item.productId, item.quantity);
       const sale = item.Sale;
       const origin = sale.Client ? `Apartado de ${sale.Client.name}` : "Caja";
-      const method = sale.paymentMethod ?? "Saldo";
+      const method = sale.paymentMethod ?? "Abonos";
       // El descuento al total sólo existe con un solo proveedor (ver
       // POST /api/sales), así que se le anota a sus renglones.
       const ticketDiscount =

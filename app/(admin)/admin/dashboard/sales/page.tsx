@@ -39,16 +39,17 @@ import { useTodayLabel } from "@/hooks/use-today-label";
 import {
   type ApiSaleRow,
   cancelledAmount,
-  cancelledPieces,
   formatMoney,
   formatSaleDate,
   methodLabel,
+  saleArticles,
   saleOrigin,
 } from "./sales-utils";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 type Period = "hoy" | "ayer" | "semana" | "mes" | "rango";
-type MethodFilter = "todos" | "Efectivo" | "Tarjeta" | "Transferencia" | "Saldo";
+type MethodFilter = "todos" | "Efectivo" | "Tarjeta" | "Transferencia" | "Abonos";
 type OriginFilter = "todos" | "caja" | "apartados";
 
 // Nombre del periodo para el encabezado del PDF.
@@ -384,7 +385,7 @@ export default function SalesHistoryPage() {
               <SelectItem value="Efectivo">Efectivo</SelectItem>
               <SelectItem value="Tarjeta">Tarjeta</SelectItem>
               <SelectItem value="Transferencia">Transferencia</SelectItem>
-              <SelectItem value="Saldo">Saldo (apartados)</SelectItem>
+              <SelectItem value="Abonos">Abonos (apartados)</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -412,32 +413,35 @@ export default function SalesHistoryPage() {
         </div>
 
         <div className="border rounded-lg overflow-hidden">
-          <Table className="text-center">
+          {/* Sin folio (se busca y se ve en el detalle): el espacio es para
+              saber qué se vendió sin abrir cada venta. table-fixed con
+              min-w para que en celular la tabla se deslice en vez de
+              encimar columnas. */}
+          <Table className="min-w-[46rem] table-fixed text-center">
             <TableHeader className="bg-muted">
               <TableRow>
-                <TableHead className="text-center pl-4">Folio</TableHead>
-                <TableHead className="text-center">Fecha y hora</TableHead>
-                <TableHead className="text-center">Origen</TableHead>
-                <TableHead className="text-center">Artículos</TableHead>
-                <TableHead className="text-center">Método</TableHead>
-                <TableHead className="pr-4 text-center">Total</TableHead>
+                <TableHead className="w-[17%] pl-4 text-center">Fecha y hora</TableHead>
+                <TableHead className="text-left">Artículos</TableHead>
+                <TableHead className="w-[15%] text-center">Origen</TableHead>
+                <TableHead className="w-[12%] text-center">Método</TableHead>
+                <TableHead className="w-[15%] pr-4 text-center">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {!rangeIsValid ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
                     La fecha final debe ser igual o posterior a la inicial.
                   </TableCell>
                 </TableRow>
               ) : isLoading ? (
                 <TableRowsSkeleton
                   rows={8}
-                  cells={["text", "text", "text", "center", "text", "end"]}
+                  cells={["text", "text", "text", "text", "end"]}
                 />
               ) : visibleSales.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12">
+                  <TableCell colSpan={5} className="py-12">
                     <div className="flex flex-col items-center text-center">
                       <div className="rounded-full bg-muted p-6 mb-4">
                         <Receipt className="h-10 w-10 text-muted-foreground" />
@@ -457,17 +461,22 @@ export default function SalesHistoryPage() {
                     onClick={() => setSelectedSale(sale)}
                     className="cursor-pointer"
                   >
-                    <TableCell className="pl-4 font-mono">
-                      {sale.folio ?? `#${sale.id}`}
+                    <TableCell className="pl-4">{formatSaleDate(sale.date)}</TableCell>
+                    <TableCell className="text-left">
+                      {/* Hasta dos renglones; el texto completo al pasar el
+                          mouse. Cancelada: lo que tenía, tachado. */}
+                      <span
+                        title={saleArticles(sale)}
+                        className={cn(
+                          "line-clamp-2 whitespace-normal",
+                          sale.cancelledAt && "text-muted-foreground line-through"
+                        )}
+                      >
+                        {saleArticles(sale)}
+                      </span>
                     </TableCell>
-                    <TableCell>{formatSaleDate(sale.date)}</TableCell>
-                    <TableCell>
+                    <TableCell className="truncate" title={saleOrigin(sale)}>
                       {saleOrigin(sale)}
-                    </TableCell>
-                    <TableCell className="text-center tabular-nums">
-                      {sale.cancelledAt
-                        ? cancelledPieces(sale)
-                        : sale.SaleItem.reduce((sum, i) => sum + i.quantity, 0)}
                     </TableCell>
                     <TableCell>{methodLabel(sale.paymentMethod)}</TableCell>
                     <TableCell className="pr-4 text-center font-semibold tabular-nums">
