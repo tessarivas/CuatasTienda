@@ -208,11 +208,19 @@ export default function DashboardLayout({
         }
       >
         <AppSidebar/>
-        <SidebarInset className="flex-1 flex flex-col h-screen">
+        {/* El panel mide exactamente la pantalla y no deja que el documento
+            haga scroll: sólo scrollea el contenedor de abajo. Antes, un
+            elemento `absolute` dentro de una página (p. ej. el `sr-only` de los
+            "…" de la paginación) se medía contra SidebarInset, se salía del
+            overflow y hacía el documento más alto: al llegar al final de la
+            tabla la página entera se corría y quedaba un hueco en blanco.
+            `relative` en el contenedor los contiene; `min-h-0` deja que el
+            flex lo acote. Es un div porque SidebarInset ya es un <main>. */}
+        <SidebarInset className="flex-1 flex flex-col h-svh overflow-hidden">
           <TopBar />
-          <main className="flex-1 overflow-auto">
+          <div className="relative flex-1 min-h-0 overflow-auto">
             {children}
-          </main>
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </DashboardContext.Provider>

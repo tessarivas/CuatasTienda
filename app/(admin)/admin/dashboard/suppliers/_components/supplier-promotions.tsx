@@ -31,6 +31,7 @@ import { toast } from "@/lib/toast";
 import { type PromotionType, promoLabel, promoUnitDiscount } from "@/lib/promotions";
 import { CardActionButton } from "./card-action-button";
 import { ListRowsSkeleton } from "../../_components/skeletons";
+import { Tip } from "../../_components/tip";
 
 // Forma de GET /api/suppliers/[id]/promotions.
 type Promotion = {
@@ -180,11 +181,13 @@ export function SupplierPromotions({
                         {promoLabel(p)}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        <span title={p.allProducts ? undefined : p.products.map((x) => x.title).join(", ")}>
-                          {p.allProducts
-                            ? "Todos los productos"
-                            : `${p.products.length} ${p.products.length === 1 ? "producto" : "productos"}`}
-                        </span>
+                        <Tip content={p.allProducts ? undefined : p.products.map((x) => x.title).join(", ")}>
+                          <span>
+                            {p.allProducts
+                              ? "Todos los productos"
+                              : `${p.products.length} ${p.products.length === 1 ? "producto" : "productos"}`}
+                          </span>
+                        </Tip>
                         {" · "}Del {shortDay(p.startsOn)} al {shortDay(p.endsOn)}
                         {p.salesCount > 0 &&
                           ` · usada en ${p.salesCount} ${p.salesCount === 1 ? "venta" : "ventas"}`}

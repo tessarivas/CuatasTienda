@@ -1,6 +1,7 @@
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { type Client } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { Tip } from "../../_components/tip";
 
 interface ClientCardProps {
   client: Client;
@@ -19,9 +20,9 @@ export function ClientCard({ client, onClick }: ClientCardProps) {
       className="flex cursor-pointer flex-col gap-0 overflow-hidden py-0 transition-shadow hover:shadow-lg"
     >
       <CardContent className="flex flex-1 items-center justify-center px-4 py-6">
-        <p className="truncate text-center text-xl font-semibold" title={client.name}>
-          {client.name}
-        </p>
+        <Tip content={client.name} delay={300}>
+          <p className="truncate text-center text-xl font-semibold">{client.name}</p>
+        </Tip>
       </CardContent>
       <CardFooter
         className={cn(

@@ -10,6 +10,7 @@ import { DiscountModal } from "./discount-modal";
 import { type ActivePromotion, promoLabel, promoUnitDiscount } from "@/lib/promotions";
 import { DashboardContext } from "../../layout";
 import { Minus, Plus, Trash2, Percent } from "lucide-react";
+import { Tip } from "../../_components/tip";
 
 interface CartItemRowProps {
   item: CartItem;
@@ -79,12 +80,9 @@ export function CartItemRow({
         {/* Nombre y precio */}
         <div className="flex justify-between items-start">
           <div className="min-w-0 flex-1 pr-2">
-            <h4
-              className="truncate text-sm font-medium"
-              title={item.product.title}
-            >
-              {item.product.title}
-            </h4>
+            <Tip content={item.product.title} delay={300}>
+              <h4 className="truncate text-sm font-medium">{item.product.title}</h4>
+            </Tip>
             {/* Proveedor junto al precio: en un ticket con varios
                 negocios ayuda a saber a quién se le carga cada venta. */}
             <p className="truncate text-xs text-muted-foreground">
@@ -134,15 +132,17 @@ export function CartItemRow({
           >
             <Plus className="h-3 w-3" />
           </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            title="Descuento"
-            className="h-8 w-8 cursor-pointer"
-            onClick={() => setShowDiscountModal(true)}
-          >
-            <Percent className="h-3 w-3" />
-          </Button>
+          <Tip content="Descuento">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Descuento"
+              className="h-8 w-8 cursor-pointer"
+              onClick={() => setShowDiscountModal(true)}
+            >
+              <Percent className="h-3 w-3" />
+            </Button>
+          </Tip>
           {/* Subtotal del renglón, a la derecha de los controles. */}
           <span className="ml-auto font-semibold tabular-nums">
             ${itemTotal.toFixed(2)}

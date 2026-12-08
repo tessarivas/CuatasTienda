@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { StatCard, STAT_ROW } from "../_components/stat-card";
 import { TableRowsSkeleton } from "../_components/skeletons";
-import { TablePagination, usePagination } from "../_components/table-pagination";
+import { PAGE_SIZE_OPTIONS, TablePagination, usePagination } from "../_components/table-pagination";
 import { SaleDetailModal } from "./_components/sale-detail-modal";
 import { type CancelSaleResult } from "./_components/cancel-sale-dialog";
 import { DashboardContext } from "../layout";
@@ -49,6 +49,7 @@ import {
 } from "./sales-utils";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { Tip } from "../_components/tip";
 
 type Period = "hoy" | "ayer" | "semana" | "mes" | "rango";
 type MethodFilter = "todos" | "Efectivo" | "Tarjeta" | "Transferencia" | "Abonos";
@@ -469,19 +470,22 @@ export default function SalesHistoryPage() {
                     <TableCell>
                       {/* Hasta dos renglones; el texto completo al pasar el
                           mouse. Cancelada: lo que tenía, tachado. */}
-                      <span
-                        title={saleArticles(sale)}
-                        className={cn(
-                          "line-clamp-2 whitespace-normal",
-                          sale.cancelledAt && "text-muted-foreground line-through"
-                        )}
-                      >
-                        {saleArticles(sale)}
-                      </span>
+                      <Tip content={saleArticles(sale)} delay={300}>
+                        <span
+                          className={cn(
+                            "line-clamp-2 whitespace-normal",
+                            sale.cancelledAt && "text-muted-foreground line-through"
+                          )}
+                        >
+                          {saleArticles(sale)}
+                        </span>
+                      </Tip>
                     </TableCell>
                     <TableCell className="truncate">{saleSource(sale)}</TableCell>
-                    <TableCell className="truncate" title={saleCustomer(sale)}>
-                      {saleCustomer(sale)}
+                    <TableCell>
+                      <Tip content={saleCustomer(sale)} delay={300}>
+                        <span className="block truncate">{saleCustomer(sale)}</span>
+                      </Tip>
                     </TableCell>
                     <TableCell>{methodLabel(sale.paymentMethod)}</TableCell>
                     <TableCell className="pr-4 text-center font-semibold tabular-nums">
@@ -504,7 +508,7 @@ export default function SalesHistoryPage() {
               )}
             </TableBody>
           </Table>
-          {sales && <TablePagination {...pagination} />}
+          {sales && <TablePagination {...pagination} sizeOptions={PAGE_SIZE_OPTIONS} />}
         </div>
       </div>
 

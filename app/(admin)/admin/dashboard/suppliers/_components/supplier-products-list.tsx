@@ -16,6 +16,7 @@ import { toast } from "@/lib/toast";
 import { type CutoffPeriod } from "./monthly-cutoff";
 import { DashboardContext } from "../../layout";
 import { AddProductModal } from "../../inventory/_components/add-product-modal";
+import { Tip } from "../../_components/tip";
 
 interface SupplierProductsListProps {
   products: Product[];
@@ -134,14 +135,12 @@ export function SupplierProductsList({
               </CardTitle>
             </div>
             <div className="flex items-center gap-2">
-              <CardActionButton
-                disabled={!stockPeriod || isExporting}
-                onClick={handleExportStock}
-                title="PDF con existencias y ventas del periodo del Corte Mensual"
-              >
-                {isExporting ? <Loader2 className="animate-spin" /> : <FileDown />}
-                {isExporting ? "Generando..." : "Existencias"}
-              </CardActionButton>
+              <Tip content="PDF con existencias y ventas del periodo del Corte Mensual" wrap>
+                <CardActionButton disabled={!stockPeriod || isExporting} onClick={handleExportStock}>
+                  {isExporting ? <Loader2 className="animate-spin" /> : <FileDown />}
+                  {isExporting ? "Generando..." : "Existencias"}
+                </CardActionButton>
+              </Tip>
               {products.length > 0 && (
                 <CardActionButton
                   onClick={() =>
@@ -255,12 +254,11 @@ export function SupplierProductsList({
                       </div>
 
                       <div className="flex-1 min-w-0 overflow-hidden">
-                        <p
-                          className="font-medium truncate pr-2 group-hover:text-primary transition-colors"
-                          title={product.title}
-                        >
-                          {product.title}
-                        </p>
+                        <Tip content={product.title} delay={300}>
+                          <p className="font-medium truncate pr-2 group-hover:text-primary transition-colors">
+                            {product.title}
+                          </p>
+                        </Tip>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-sm font-semibold text-primary whitespace-nowrap">
                             ${Number(product.price).toFixed(2)}

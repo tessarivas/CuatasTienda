@@ -70,6 +70,7 @@ import {
 } from "@/lib/clients/normalize";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
+import { Tip } from "../../_components/tip";
 
 type ActiveLayaway = {
   id: number;
@@ -800,11 +801,11 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         // válido, y la tarjeta deshabilitada (no alcanza el
                         // saldo) igual debe poder cancelarse.
                         <div key={group.productId} className="group relative">
+                        <Tip content="Cancelar apartado">
                         <Button
                           type="button"
                           variant="outline"
                           size="icon"
-                          title="Cancelar apartado"
                           aria-label={`Cancelar apartado de ${group.title}`}
                           // Sólo al pasar el mouse por la tarjeta;
                           // focus-visible la muestra también al navegar con
@@ -814,6 +815,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         >
                           <X className="h-3.5 w-3.5" />
                         </Button>
+                        </Tip>
                         <button
                           type="button"
                           disabled={!isCovered}
@@ -866,12 +868,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                             {(() => {
                               const date = reservedDateLabel(group.items);
                               return (
-                                <p
-                                  className="truncate text-xs opacity-75"
-                                  title={date.title}
-                                >
-                                  {date.text}
-                                </p>
+                                <Tip content={date.title} delay={300}>
+                                  <p className="truncate text-xs opacity-75">{date.text}</p>
+                                </Tip>
                               );
                             })()}
                           </div>
@@ -937,10 +936,10 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                     Historial de Movimientos
                   </CardTitle>
                 </div>
+                <Tip content="Exportar estado de cuenta (PDF)" wrap>
                 <CardActionButton
                   disabled={isLoadingMovements || isLoadingLayaway || isExporting}
                   onClick={handleExport}
-                  title="Exportar estado de cuenta (PDF)"
                   aria-label="Exportar estado de cuenta"
                 >
                   {isExporting ? <Loader2 className="animate-spin" /> : <FileDown />}
@@ -949,6 +948,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                     {isExporting ? "Generando PDF..." : "Exportar"}
                   </span>
                 </CardActionButton>
+                </Tip>
               </div>
             </CardHeader>
             <CardContent className="flex-1 min-h-0 flex flex-col">
@@ -1015,10 +1015,10 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                           {/* Comprobante impreso del abono, con la cuenta
                               al momento de imprimir. */}
                           {m.type === "abono" && (
+                            <Tip content="Imprimir comprobante">
                             <Button
                               variant="ghost"
                               size="icon"
-                              title="Imprimir comprobante"
                               aria-label="Imprimir comprobante del abono"
                               className="h-7 w-7 shrink-0 cursor-pointer text-muted-foreground"
                               onClick={() =>
@@ -1039,12 +1039,13 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                             >
                               <Printer />
                             </Button>
+                            </Tip>
                           )}
                           {m.type === "abono" && m.receiptUrl && (
+                            <Tip content="Ver comprobante">
                             <Button
                               variant="ghost"
                               size="icon"
-                              title="Ver comprobante"
                               aria-label="Ver comprobante"
                               className="h-7 w-7 shrink-0 cursor-pointer text-muted-foreground"
                               onClick={() =>
@@ -1056,6 +1057,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                             >
                               <Paperclip />
                             </Button>
+                            </Tip>
                           )}
                           <p
                             className={cn(

@@ -36,6 +36,7 @@ import { StatCard } from "../../_components/stat-card";
 import { formatMoney } from "../../sales/sales-utils";
 import { EditCutoffDayModal } from "./edit-cutoff-day-modal";
 import { toast } from "@/lib/toast";
+import { Tip } from "../../_components/tip";
 
 export type CutoffPeriod = { from: string; to: string; isCurrent: boolean; cutoffDay: number };
 
@@ -266,16 +267,17 @@ export function MonthlyCutoff({
           </div>
 
           <div className="space-y-2">
-            <Button
-              onClick={handleRefresh}
-              disabled={!rangeIsValid || isLoading}
-              className="w-full cursor-pointer"
-              size="sm"
-              title={!rangeIsValid ? "La fecha de fin debe ser igual o posterior al inicio" : undefined}
-            >
-              <RefreshCw />
-              Actualizar Datos
-            </Button>
+            <Tip content={!rangeIsValid ? "La fecha de fin debe ser igual o posterior al inicio" : undefined} wrap>
+              <Button
+                onClick={handleRefresh}
+                disabled={!rangeIsValid || isLoading}
+                className="w-full cursor-pointer"
+                size="sm"
+              >
+                <RefreshCw />
+                Actualizar Datos
+              </Button>
+            </Tip>
             <Button
               variant="outline"
               size="sm"

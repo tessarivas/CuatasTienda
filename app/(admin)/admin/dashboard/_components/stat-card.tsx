@@ -4,6 +4,7 @@ import * as React from "react";
 import { type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { Tip } from "./tip";
 
 // Toda la tarjeta del tono -light, sin franja ni borde, todo centrado:
 // título pequeño en -dark y el valor grande. El ícono va grande y tenue en la
@@ -79,9 +80,11 @@ export function StatCard({
         </>
       ) : (
         <>
-          <p className="relative mt-1 max-w-full truncate text-3xl font-bold tracking-tight tabular-nums" title={valueTitle}>
-            {value}
-          </p>
+          <Tip content={valueTitle} delay={300}>
+            <p className="relative mt-1 max-w-full truncate text-3xl font-bold tracking-tight tabular-nums">
+              {value}
+            </p>
+          </Tip>
           {hint && <p className="relative max-w-full truncate text-xs text-foreground/70">{hint}</p>}
         </>
       )}

@@ -16,9 +16,10 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { ListRowsSkeleton } from "../../_components/skeletons";
-import { TablePagination, usePagination } from "../../_components/table-pagination";
+import { PAGE_SIZE_OPTIONS, TablePagination, usePagination } from "../../_components/table-pagination";
 import { SaleDetailModal } from "../../sales/_components/sale-detail-modal";
 import { type ApiSaleRow } from "../../sales/sales-utils";
+import { Tip } from "../../_components/tip";
 
 // Forma de GET /api/suppliers/[id]/movements.
 type Movement = {
@@ -274,7 +275,6 @@ export function SupplierMovements({
                         key={m.key}
                         // Las ventas se pueden picar para ver su ticket.
                         onClick={saleId !== null ? () => openSale(saleId) : undefined}
-                        title={saleId !== null ? "Ver ticket" : undefined}
                         className={cn(
                           "border-t",
                           saleId !== null && "cursor-pointer hover:bg-muted/50",
@@ -286,9 +286,9 @@ export function SupplierMovements({
                           {formatDate(m.date)}
                         </td>
                         <td className="px-2 py-2.5">
-                          <p className="truncate font-medium" title={m.product}>
-                            {m.product}
-                          </p>
+                          <Tip content={m.product} delay={300}>
+                            <p className="truncate font-medium">{m.product}</p>
+                          </Tip>
                           {m.retired && <p className="text-xs text-muted-foreground">Retirado</p>}
                         </td>
                         <td className="px-2 py-2.5">
@@ -307,22 +307,21 @@ export function SupplierMovements({
                           {m.quantity}
                         </td>
                         <td className="px-2 py-2.5 text-muted-foreground">
-                          <p className="truncate" title={m.detail ?? undefined}>
-                            {m.folio && <span className="mr-1 font-mono text-foreground">{m.folio}</span>}
-                            {m.detail}
-                          </p>
+                          <Tip content={m.detail ?? undefined} delay={300}>
+                            <p className="truncate">
+                              {m.folio && <span className="mr-1 font-mono text-foreground">{m.folio}</span>}
+                              {m.detail}
+                            </p>
+                          </Tip>
                         </td>
                         <td className="whitespace-nowrap px-2 py-2.5 text-center font-semibold tabular-nums">
                           {m.amount !== null ? (
                             money(m.amount)
                           ) : m.value !== null ? (
                             // Valor de lo que entró, no dinero cobrado: en gris.
-                            <span
-                              className="font-normal text-muted-foreground"
-                              title="Valor de la mercancía a precio de venta, no es dinero cobrado"
-                            >
-                              {money(m.value)}
-                            </span>
+                            <Tip content="Valor de la mercancía a precio de venta, no es dinero cobrado">
+                              <span className="font-normal text-muted-foreground">{money(m.value)}</span>
+                            </Tip>
                           ) : (
                             ""
                           )}
@@ -335,7 +334,7 @@ export function SupplierMovements({
                   })}
                 </tbody>
               </table>
-              <TablePagination {...pagination} />
+              <TablePagination {...pagination} sizeOptions={PAGE_SIZE_OPTIONS} />
             </div>
             {/* Resumen de lo filtrado; leyenda en gris. */}
             <p className="mt-3 text-xs text-muted-foreground">
