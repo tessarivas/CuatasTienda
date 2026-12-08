@@ -151,7 +151,7 @@ export const isPaidUp = (o: Pick<ApiServiceOrder, "status" | "Sale">) =>
 // Enlace de WhatsApp con un mensaje ya escrito. Un número de 10 dígitos se
 // toma como de México (+52); si no se puede armar, null.
 export function whatsappLink(phone: string | null, message: string) {
-  const digits = (phone ?? "").replace(/D/g, "");
+  const digits = (phone ?? "").replace(/\D/g, "");
   if (digits.length < 10) return null;
   const full = digits.length === 10 ? `52${digits}` : digits;
   return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;

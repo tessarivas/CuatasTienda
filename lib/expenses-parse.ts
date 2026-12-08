@@ -13,7 +13,7 @@ import {
 // misma para registrarlo (POST /api/expenses) y para editarlo (PATCH
 // /api/expenses/[id]). Regresa los datos limpios o el mensaje en español.
 
-const MONEY_PATTERN = /^d+(.d{1,2})?$/;
+const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/;
 const MAX_MONEY = 100_000_000;
 const MAX_PIECES = 1_000_000;
 const MAX_ITEMS = 60;
