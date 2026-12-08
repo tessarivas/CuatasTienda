@@ -1,8 +1,10 @@
 // app/(admin)/admin/dashboard/suppliers/_components/product-details-modal.tsx
 "use client";
 
-import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
+import { canSell, isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import * as React from "react";
+import Link from "next/link";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FadeInImage } from "../../_components/fade-in-image";
 import { type Product } from "@/lib/data";
 import {
@@ -39,6 +41,7 @@ import {
   RotateCcw,
   Save,
   ScanBarcode,
+  ShoppingCart,
   Store,
   Trash2,
   User,
@@ -51,6 +54,7 @@ import {
 } from "./stock-movement-modal";
 import { toast } from "@/lib/toast";
 import { compressImage } from "@/lib/images/compress";
+import { Tip } from "../../_components/tip";
 
 interface ProductDetailsModalProps {
   product: Product | null;
@@ -60,6 +64,9 @@ interface ProductDetailsModalProps {
   clientName?: string;
   // Aviso al padre para que refresque (el supplier detail page hace re-fetch).
   onChanged?: () => void;
+  // Botón "Vender" (lleva a la caja con este producto en el carrito). Sólo
+  // lo pide el Inventario; la página del negocio no lo muestra.
+  showSell?: boolean;
 }
 
 const MONEY_PATTERN = /^\d+(\.\d{1,2})?$/;
@@ -71,6 +78,7 @@ export function ProductDetailsModal({
   supplierName = "Desconocido",
   clientName,
   onChanged,
+  showSell = false,
 }: ProductDetailsModalProps) {
   const [isEditing, setIsEditing] = React.useState(false);
   const [title, setTitle] = React.useState("");
@@ -369,12 +377,9 @@ export function ProductDetailsModal({
                     className="text-2xl font-bold h-auto md:text-2xl"
                   />
                 ) : (
-                  <span
-                    className="line-clamp-2 wrap-break-word"
-                    title={product.title}
-                  >
-                    {product.title}
-                  </span>
+                  <Tip content={product.title} delay={300}>
+                    <span className="line-clamp-2 wrap-break-word">{product.title}</span>
+                  </Tip>
                 )}
               </DialogTitle>
               {/* Visible también en edición: si desaparece, el encabezado da
@@ -722,10 +727,33 @@ export function ProductDetailsModal({
               </>
             ) : (
               <>
+                {showSell && product &&
+                  (canSell(product) ? (
+                    <Button variant="outline" asChild className="cursor-pointer w-full sm:w-auto">
+                      <Link href={`/admin/dashboard/pos?vender=${product.id}`}>
+                        <ShoppingCart />
+                        Vender
+                      </Link>
+                    </Button>
+                  ) : (
+                    // Un botón deshabilitado no recibe el mouse: el span
+                    // abre el tooltip (mismo patrón que el carrito de la caja).
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span tabIndex={0} className="block">
+                          <Button variant="outline" disabled className="w-full sm:w-auto">
+                            <ShoppingCart />
+                            Vender
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top">No tiene piezas libres para vender</TooltipContent>
+                    </Tooltip>
+                  ))}
                 <Button
                   onClick={() => setIsEditing(true)}
                   disabled={!canEdit}
-                  className="col-span-2 cursor-pointer w-full sm:w-auto"
+                  className={`${showSell ? "" : "col-span-2"} cursor-pointer w-full sm:w-auto`}
                 >
                   <Edit />
                   Editar producto

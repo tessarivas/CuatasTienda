@@ -83,6 +83,53 @@ export default function POSPage() {
     });
   };
 
+  // "Vender" desde el Inventario llega como ?vender=12,15,18: en cuanto hay
+  // productos, se agrega una pieza de cada uno al carrito (una sola vez) y
+  // se limpia la URL para que recargar no los vuelva a meter. Se lee con
+  // window.location, como ?nuevo= en Pedidos de servicio, para no necesitar
+  // un <Suspense>. Lo que ya no tenga piezas libres (se vendió o apartó
+  // mientras tanto) no se agrega y se avisa.
+  const sellParamHandled = React.useRef(false);
+  // Los que llegaron del Inventario: van primero en la cuadrícula, marcados,
+  // hasta cerrar el aviso o cobrar.
+  const [broughtIds, setBroughtIds] = React.useState<string[] | null>(null);
+  React.useEffect(() => {
+    if (sellParamHandled.current || isLoadingProducts) return;
+    sellParamHandled.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("vender");
+    if (!raw) return;
+
+    const ids = [...new Set(raw.split(",").filter(Boolean))];
+    const toAdd = ids
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is Product => !!p && availableOf(p) > 0);
+    const skipped = ids.length - toAdd.length;
+
+    if (toAdd.length > 0) {
+      setCart((prev) => [
+        ...prev,
+        ...toAdd
+          .filter((p) => !prev.some((item) => item.product.id === p.id))
+          .map((product) => ({ product, quantity: 1 })),
+      ]);
+      setBroughtIds(toAdd.map((p) => p.id));
+      // En celular, abrir la hoja del carrito para que se vea lo agregado.
+      setIsCartExpanded(true);
+    }
+    if (skipped > 0) {
+      toast.warning(
+        skipped === 1
+          ? "Un producto ya no tiene piezas libres y no se agregó."
+          : `${skipped} productos ya no tienen piezas libres y no se agregaron.`
+      );
+    }
+
+    params.delete("vender");
+    const rest = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+  }, [isLoadingProducts, products]);
+
   // Actualizar cantidad de un item
   const handleUpdateQuantity = (productId: string, quantity: number) => {
     if (quantity <= 0) {
@@ -169,6 +216,7 @@ export default function POSPage() {
 
       setLastSale(sale);
       setShowCompleteModal(true);
+      setBroughtIds(null); // ya se cobró: la cuadrícula vuelve a mostrar todo
       setIsCartExpanded(false);
       setCart([]);
       setTotalDiscount(undefined);
@@ -282,6 +330,8 @@ export default function POSPage() {
           <ProductGrid
             products={products}
             onAddToCart={handleAddToCart}
+            focusIds={broughtIds}
+            onClearFocus={() => setBroughtIds(null)}
             promoFor={promoFor}
             // products viene de DashboardContext (fetch en layout.tsx): la
             // caja se dibuja completa desde el inicio y sólo la cuadrícula

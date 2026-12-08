@@ -13,12 +13,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
-import { Search, Package, Wrench } from "lucide-react";
+import { Search, Package, PackageCheck, Wrench, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { type ActivePromotion, promoUnitDiscount } from "@/lib/promotions";
 import { FadeInImage } from "../../_components/fade-in-image";
 import { ProductCardSkeleton } from "./product-card-skeleton";
+import { Tip } from "../../_components/tip";
 interface ProductGridProps {
   products: Product[];
   onAddToCart: (productId: string) => void;
@@ -26,6 +28,10 @@ interface ProductGridProps {
   promoFor?: (product: Product) => ActivePromotion | null;
   // Mientras llegan los productos: tarjetas grises; filtros y carrito ya se ven.
   loading?: boolean;
+  // Productos que se mandaron desde el Inventario ("Vender"): van primero en
+  // la cuadrícula, marcados, con un aviso que se puede cerrar (onClearFocus).
+  focusIds?: string[] | null;
+  onClearFocus?: () => void;
 }
 
 type SortOrder = "ultimos" | "vendidos" | "reciente" | "antiguos" | "precio-desc" | "precio-asc";
@@ -34,7 +40,14 @@ type TypeFilter = "todos" | "productos" | "servicios";
 // Fecha de la última venta en ms (0 = nunca se ha vendido).
 const lastSoldMs = (p: Product) => (p.lastSoldAt ? Date.parse(p.lastSoldAt) : 0);
 
-export function ProductGrid({ products, onAddToCart, promoFor, loading }: ProductGridProps) {
+export function ProductGrid({
+  products,
+  onAddToCart,
+  promoFor,
+  loading,
+  focusIds,
+  onClearFocus,
+}: ProductGridProps) {
   const { suppliers } = React.useContext(DashboardContext);
   const [searchTerm, setSearchTerm] = React.useState("");
   // Al abrir la caja: todo el colectivo, productos y servicios, con lo que
@@ -93,6 +106,19 @@ export function ProductGrid({ products, onAddToCart, promoFor, loading }: Produc
         return [...filtered].sort((a, b) => a.price - b.price);
     }
   }, [products, searchTerm, supplierFilter, typeFilter, sortOrder]);
+
+  // Con productos traídos del Inventario: ésos van primero (en el orden en
+  // que se mandaron) y luego todo lo demás. Respetan la búsqueda y los
+  // filtros como cualquier otro: si no coinciden, no se fuerzan.
+  const focusSet = new Set(focusIds ?? []);
+  const focused = focusIds?.length
+    ? focusIds
+        .map((id) => visibleProducts.find((p) => p.id === id))
+        .filter((p): p is Product => !!p)
+    : null;
+  const shownProducts = focused
+    ? [...focused, ...visibleProducts.filter((p) => !focusSet.has(p.id))]
+    : visibleProducts;
 
   return (
     <div className="flex flex-col h-full">
@@ -160,9 +186,28 @@ export function ProductGrid({ products, onAddToCart, promoFor, loading }: Produc
 
       {/* Grid de productos */}
       <div className="flex-1 min-h-0 overflow-auto p-4">
+        {focusIds?.length ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-my-green bg-my-green-light px-4 py-2.5 text-sm text-my-green-dark">
+            <PackageCheck className="size-4 shrink-0" />
+            <span className="font-medium">
+              {focusIds.length === 1
+                ? "1 producto traído del inventario"
+                : `${focusIds.length} productos traídos del inventario`}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Quitar el aviso"
+              className="ml-auto size-7 cursor-pointer hover:bg-background hover:text-my-green-dark"
+              onClick={onClearFocus}
+            >
+              <X />
+            </Button>
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {loading && Array.from({ length: 8 }, (_, i) => <ProductCardSkeleton key={i} />)}
-          {!loading && visibleProducts.map((product) => {
+          {!loading && shownProducts.map((product) => {
             const isService = product.type === "SERVICE";
             const available = availableOf(product);
             return (
@@ -171,7 +216,11 @@ export function ProductGrid({ products, onAddToCart, promoFor, loading }: Produc
                 onClick={() => onAddToCart(product.id)}
                 // gap-3 (no el gap-6 del Card base) y misma estructura para
                 // productos y servicios: foto, título de alto fijo, precio.
-                className="cursor-pointer gap-3 p-3 transition-shadow hover:shadow-lg"
+                className={cn(
+                  "cursor-pointer gap-3 p-3 transition-shadow hover:shadow-lg",
+                  // Traído del Inventario: borde verde para ubicarlo.
+                  focusSet.has(product.id) && "border-2 border-my-green"
+                )}
               >
                 <div className="relative aspect-square overflow-hidden rounded-md bg-muted flex items-center justify-center">
                   {product.photoUrl ? (
@@ -192,12 +241,14 @@ export function ProductGrid({ products, onAddToCart, promoFor, loading }: Produc
 
                   {/* Esquina: unidades libres (como el contador de
                       clients/[id]); en servicios, un ícono — no llevan stock. */}
-                  <span
-                    title={
+                  <Tip
+                    content={
                       isService
                         ? "Servicio"
                         : `${available} ${available === 1 ? "disponible" : "disponibles"}`
                     }
+                  >
+                  <span
                     className={cn(
                       "absolute top-2 right-2 flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
                       isService
@@ -207,18 +258,16 @@ export function ProductGrid({ products, onAddToCart, promoFor, loading }: Produc
                   >
                     {isService ? <Wrench className="h-3.5 w-3.5" /> : available}
                   </span>
+                  </Tip>
                 </div>
 
                 <div className="space-y-1">
                   {/* Alto fijo de 2 renglones (leading-5 × 2 = h-10) para que
                       el precio quede alineado en todas las tarjetas aunque el
                       nombre sea corto; si es más largo se corta con "…". */}
-                  <h3
-                    className="h-10 line-clamp-2 text-sm font-semibold leading-5"
-                    title={product.title}
-                  >
-                    {product.title}
-                  </h3>
+                  <Tip content={product.title} delay={400}>
+                    <h3 className="h-10 line-clamp-2 text-sm font-semibold leading-5">{product.title}</h3>
+                  </Tip>
                   {(() => {
                     const promo = promoFor?.(product);
                     if (!promo) {

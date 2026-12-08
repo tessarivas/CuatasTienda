@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FadeInImage } from "../../_components/fade-in-image";
-import { ClipboardCheck, Package, User, UserRoundCheck } from "lucide-react";
+import { ClipboardCheck, Package, ShoppingCart, User, UserRoundCheck } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -13,10 +13,12 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Product, type Supplier } from "@/lib/data";
-import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
+import { canSell, isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import { TableRowsSkeleton } from "../../_components/skeletons";
-import { TablePagination, usePagination } from "../../_components/table-pagination";
+import { PAGE_SIZE_OPTIONS, TablePagination, usePagination } from "../../_components/table-pagination";
 
 interface ProductsTableProps {
   products: Product[];
@@ -34,26 +36,36 @@ interface ProductsTableProps {
   // entonces la tabla regresa a la página 1. (Editar un producto no la
   // cambia, así que uno no pierde la página en la que estaba.)
   resetKey?: string;
+  // Selección para "Vender" (ids). La casilla de la primera columna es lo
+  // único que selecciona; el resto de la fila sigue abriendo el detalle.
+  selectedIds: Set<string>;
+  onToggleSelect: (product: Product) => void;
+  // Casilla del encabezado: marca o desmarca los vendibles de esta página.
+  onSelectPage: (products: Product[], selected: boolean) => void;
 }
 
 // Anchos en porcentaje del ancho total de la tabla (requiere table-fixed).
 // Dos sets porque en modo servicio sólo hay Foto, Título, Proveedor y Precio;
 // si no se redistribuyera, quedaría un hueco en blanco a la derecha.
+// La columna de la casilla (carrito + casilla) es fija y angosta; las demás
+// suman 92% y se reparten lo que queda.
 const PRODUCT_WIDTHS = {
-  foto: "w-[8%]",
-  titulo: "w-[30%]",
+  vender: "w-16",
+  foto: "w-[7%]",
+  titulo: "w-[26%]",
   proveedor: "w-[14%]",
-  estado: "w-[14%]",
-  precio: "w-[13%]",
-  cantidad: "w-[9%]",
+  estado: "w-[13%]",
+  precio: "w-[12%]",
+  cantidad: "w-[8%]",
   apartados: "w-[12%]",
 };
 const SERVICE_WIDTHS = {
-  foto: "w-[10%]",
-  titulo: "w-[40%]",
+  vender: "w-16",
+  foto: "w-[9%]",
+  titulo: "w-[35%]",
   proveedor: "w-[20%]",
-  precio: "w-[15%]",
-  registrar: "w-[15%]",
+  precio: "w-[14%]",
+  registrar: "w-[14%]",
 };
 
 export function ProductsTable({
@@ -64,6 +76,9 @@ export function ProductsTable({
   onRowClick,
   loading,
   resetKey = "",
+  selectedIds,
+  onToggleSelect,
+  onSelectPage,
 }: ProductsTableProps) {
   // 10 por página; regresa a la 1 al cambiar filtros (resetKey).
   const pagination = usePagination(products, resetKey);
@@ -88,7 +103,14 @@ export function ProductsTable({
   // "Disponible" y no se puede apartar. En modo servicio se ocultan Estado,
   // Cantidad y Apartados, y en su lugar va "Registrar" (abre un pedido de
   // servicio con ese servicio).
-  const columnCount = isServiceMode ? 5 : 7;
+  const columnCount = isServiceMode ? 6 : 8;
+
+  // Casilla del encabezado: marcada si todo lo vendible de esta página ya
+  // está seleccionado.
+  const sellableOnPage = pageProducts.filter(canSell);
+  const pageAllSelected =
+    sellableOnPage.length > 0 &&
+    sellableOnPage.every((p) => selectedIds.has(p.id));
 
   return (
     <div className="border rounded-lg overflow-hidden">
@@ -101,7 +123,28 @@ export function ProductsTable({
       <Table className="min-w-[48rem] table-fixed text-center">
         <TableHeader className="bg-muted">
           <TableRow>
-            <TableHead className={`text-center ${widths.foto} pl-4`}>Foto</TableHead>
+            <TableHead className={`${widths.vender} pl-4`}>
+              {/* El carrito dice para qué es la columna; la casilla marca
+                  los vendibles de esta página. */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <ShoppingCart className="size-4 text-muted-foreground" />
+                    <Checkbox
+                      aria-label="Seleccionar los de esta página para vender"
+                      className="cursor-pointer"
+                      checked={pageAllSelected}
+                      disabled={loading || sellableOnPage.length === 0}
+                      onCheckedChange={(v) => onSelectPage(sellableOnPage, v === true)}
+                    />
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-56">
+                  Marca productos para venderlos juntos en la caja
+                </TooltipContent>
+              </Tooltip>
+            </TableHead>
+            <TableHead className={`text-center ${widths.foto}`}>Foto</TableHead>
             <TableHead className={`text-center ${widths.titulo}`}>Título</TableHead>
             <TableHead className={`text-center ${widths.proveedor}`}>Negocio</TableHead>
             {!isServiceMode && (
@@ -139,8 +182,8 @@ export function ProductsTable({
               rows={8}
               cells={
                 isServiceMode
-                  ? ["image", "center", "center", "center", "center"]
-                  : ["image", "center", "center", "center", "center", "center", "center"]
+                  ? ["center", "image", "center", "center", "center", "center"]
+                  : ["center", "image", "center", "center", "center", "center", "center", "center"]
               }
             />
           ) : products.length > 0 ? (
@@ -153,14 +196,53 @@ export function ProductsTable({
                 product.status === "Disponible" &&
                 product.quantity - (product.reservedCount ?? 0) > 0;
               const supplier = supplierMap.get(product.supplierId);
+              const sellable = canSell(product);
+              const selected = selectedIds.has(product.id);
 
               return (
                 <TableRow
                   key={product.id}
                   onClick={() => onRowClick(product)}
+                  data-state={selected ? "selected" : undefined}
                   className="cursor-pointer"
                 >
-                  <TableCell className="pl-4">
+                  {/* Toda la celda es la casilla (más fácil de atinarle) y
+                      no abre el detalle. */}
+                  <TableCell
+                    className={`pl-4 ${sellable ? "cursor-pointer" : "cursor-not-allowed"}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (sellable) onToggleSelect(product);
+                    }}
+                  >
+                    <div className="flex justify-center">
+                      {sellable ? (
+                        <Checkbox
+                          aria-label={`Seleccionar ${product.title} para vender`}
+                          className="cursor-pointer"
+                          checked={selected}
+                          onClick={(e) => e.stopPropagation()}
+                          onCheckedChange={() => onToggleSelect(product)}
+                        />
+                      ) : (
+                        // Una casilla deshabilitada no recibe el mouse: el
+                        // span es el que abre el tooltip.
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="flex">
+                              <Checkbox
+                                aria-label={`${product.title}: sin piezas libres para vender`}
+                                checked={false}
+                                disabled
+                              />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">Sin piezas libres para vender</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
                     {product.photoUrl ? (
                       <FadeInImage
                         src={product.photoUrl}
@@ -179,9 +261,14 @@ export function ProductsTable({
                     {/* Con table-fixed la celda ya está acotada al ancho de
                         la columna (widths.titulo); truncate sólo necesita
                         un contenedor de bloque para tener contra qué recortar. */}
-                    <span className="block truncate" title={product.title}>
-                      {product.title}
-                    </span>
+                    <Tooltip delayDuration={400}>
+                      <TooltipTrigger asChild>
+                        <span className="block truncate">{product.title}</span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-72">
+                        {product.title}
+                      </TooltipContent>
+                    </Tooltip>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-center gap-2 overflow-hidden">
@@ -261,18 +348,17 @@ export function ProductsTable({
                         {/* Abre un pedido de servicio nuevo con este servicio
                             (y su negocio) ya puestos. Los servicios rápidos
                             se siguen vendiendo en la caja. */}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="cursor-pointer"
-                          title="Nuevo pedido de servicio"
-                          asChild
-                        >
-                          <Link href={`/admin/dashboard/service-orders?nuevo=1&servicio=${product.id}`}>
-                            <ClipboardCheck />
-                            Registrar
-                          </Link>
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button variant="outline" size="sm" className="cursor-pointer" asChild>
+                              <Link href={`/admin/dashboard/service-orders/new?servicio=${product.id}`}>
+                                <ClipboardCheck />
+                                Registrar
+                              </Link>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">Nuevo pedido de servicio</TooltipContent>
+                        </Tooltip>
                       </div>
                     </TableCell>
                   )}
@@ -318,7 +404,7 @@ export function ProductsTable({
         </TableBody>
       </Table>
 
-      {!loading && <TablePagination {...pagination} />}
+      {!loading && <TablePagination {...pagination} sizeOptions={PAGE_SIZE_OPTIONS} />}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardContext } from "../layout";
 import { type Product, type Client } from "@/lib/data";
 import { useTodayLabel } from "@/hooks/use-today-label";
-import { isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
+import { canSell, isWithdrawn, WITHDRAWN_LABEL } from "@/lib/products/status";
 import { ProductsTable } from "./_components/products-table";
 import { ProductDetailsModal } from "../suppliers/_components/product-details-modal";
 import { AddProductModal } from "./_components/add-product-modal";
@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { PackagePlus, Wrench } from "lucide-react";
+import { PackagePlus, ShoppingCart, Wrench, X } from "lucide-react";
 import { SelectClientModal } from "./_components/select-client-modal"; // ¡Importar el nuevo modal!
 import {
   normalizeProduct,
@@ -64,6 +64,43 @@ function InventoryPage() {
   const [isSelectClientModalOpen, setIsSelectClientModalOpen] = React.useState(false); // <-- NUEVO ESTADO
   const [productToAssign, setProductToAssign] = React.useState<Product | null>(null); // <-- NUEVO ESTADO
 
+
+  // Selección para "Vender": ids marcados con la casilla de la tabla. Se
+  // conserva al cambiar de página, pestaña o filtro (se pueden juntar
+  // productos y servicios en una misma venta). Lo que ya no se pueda vender
+  // (se apartó o vendió) se ignora al contar y al mandar a la caja.
+  const router = useRouter();
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const selectedProducts = products.filter(
+    (p) => selectedIds.has(p.id) && canSell(p)
+  );
+  const selectedTotal = selectedProducts.reduce((sum, p) => sum + p.price, 0);
+
+  const toggleSelect = (product: Product) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(product.id)) next.delete(product.id);
+      else next.add(product.id);
+      return next;
+    });
+
+  const selectPage = (pageItems: Product[], selected: boolean) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const p of pageItems) {
+        if (selected) next.add(p.id);
+        else next.delete(p.id);
+      }
+      return next;
+    });
+
+  // La caja agrega una pieza de cada uno (ver ?vender= en pos/page.tsx).
+  const sellSelected = () => {
+    if (selectedProducts.length === 0) return;
+    router.push(
+      `/admin/dashboard/pos?vender=${selectedProducts.map((p) => p.id).join(",")}`
+    );
+  };
 
   const handleOpenDetailsModal = (product: Product) => {
     setProductToAssign(product);
@@ -346,7 +383,46 @@ function InventoryPage() {
           // que lleguen, con filtros y encabezado ya visibles.
           loading={isLoadingProducts || isLoadingSuppliers}
           resetKey={[activeTab, searchTerm, supplierFilter, statusFilter, sortOrder].join("|")}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onSelectPage={selectPage}
         />
+
+        {/* Barra para vender lo seleccionado: aparece sólo con algo marcado
+            y se queda pegada abajo mientras se recorre la tabla. */}
+        {selectedProducts.length > 0 && (
+          <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-my-green bg-my-green-light px-4 py-3 text-my-green-dark shadow-lg">
+            <p className="text-sm">
+              <span className="font-semibold">
+                {selectedProducts.length}{" "}
+                {selectedProducts.length === 1 ? "seleccionado" : "seleccionados"}
+              </span>
+              <span>
+                {" · "}
+                {new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(
+                  selectedTotal
+                )}
+              </span>
+            </p>
+            <div className="ml-auto flex gap-2">
+              <Button
+                variant="ghost"
+                className="cursor-pointer hover:bg-my-green/30 hover:text-my-green-dark"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                <X />
+                Quitar selección
+              </Button>
+              <Button
+                className="cursor-pointer bg-my-green-dark text-white hover:bg-my-green-dark/90"
+                onClick={sellSelected}
+              >
+                <ShoppingCart />
+                Vender
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Renderizar el nuevo modal */}
@@ -373,6 +449,7 @@ function InventoryPage() {
         isOpen={isDetailsModalOpen}
         onClose={handleCloseModals}
         onChanged={reloadProducts}
+        showSell
         product={productToAssign}
         supplierName={
           productToAssign ? getSupplierName(productToAssign) : undefined

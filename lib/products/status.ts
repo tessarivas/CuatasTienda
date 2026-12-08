@@ -19,3 +19,19 @@ export function isWithdrawn(product: {
     (product.quantity ?? 0) <= 0
   );
 }
+
+// ¿Se puede mandar a la caja? Misma regla que la caja usa para dejar
+// agregarlo al carrito: un servicio siempre; un producto sólo si está
+// Disponible y le queda al menos una pieza que no esté apartada.
+export function canSell(product: {
+  type?: string | null;
+  status: string;
+  quantity?: number | null;
+  reservedCount?: number | null;
+}): boolean {
+  if (product.type === "SERVICE") return true;
+  return (
+    product.status === "Disponible" &&
+    (product.quantity ?? 0) - (product.reservedCount ?? 0) > 0
+  );
+}
