@@ -1,5 +1,6 @@
 // Reporte PDF del corte de caja de un día: efectivo (caja principal y caja de
-// apartados), cobros con tarjeta/transferencia y si tienen comprobante.
+// apartados), gastos pagados con la caja, cobros con tarjeta/transferencia y
+// si tienen comprobante.
 // Se arma con lo que se ve en pantalla, así que también sirve para un corte
 // abierto (antes de cerrarlo) o para imprimir una corrección.
 import { Text, View } from "@react-pdf/renderer";
@@ -25,6 +26,9 @@ export type CashClosingReportData = {
   periodEnd: string | null;
   openingCash: number;
   cashSales: number;
+  // Gastos pagados con el efectivo de la caja (restan del esperado).
+  cashExpenses: number;
+  expenses: { label: string; date: string; amount: number }[];
   expectedCash: number;
   countedCash: number | null; // null = todavía sin contar
   cashPayments: number;
@@ -41,6 +45,12 @@ const SALE_COLUMNS: Column[] = [
   { label: "Método", flex: 2 },
   { label: "Comprobante", flex: 1.8, align: "center" },
   { label: "Total", flex: 1.6, align: "right" },
+];
+
+const EXPENSE_COLUMNS: Column[] = [
+  { label: "Gasto", flex: 5 },
+  { label: "Fecha y hora", flex: 2.2 },
+  { label: "Monto", flex: 1.6, align: "right" },
 ];
 
 const PAYMENT_COLUMNS: Column[] = [
@@ -119,6 +129,9 @@ export function CashClosingDocument({
           <Text style={styles.sectionTitle}>Caja principal</Text>
           <CashLine label="Fondo inicial" value={pdfMoney(data.openingCash)} />
           <CashLine label="+ Ventas y pedidos en efectivo" value={pdfMoney(data.cashSales)} />
+          {data.cashExpenses !== 0 && (
+            <CashLine label="- Gastos pagados con la caja" value={pdfMoney(data.cashExpenses)} />
+          )}
           <View style={{ borderTopWidth: 1, borderTopColor: "#1c1917", marginTop: 2 }}>
             <CashLine label="Esperado en caja" value={pdfMoney(data.expectedCash)} bold />
           </View>
@@ -203,6 +216,23 @@ export function CashClosingDocument({
             cells={["Total", "", "", "", pdfMoney(data.payments.reduce((sum, p) => sum + p.amount, 0))]}
           />
         </View>
+      )}
+
+      {data.expenses.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>Gastos pagados con la caja</Text>
+          <View>
+            <TableHeader columns={EXPENSE_COLUMNS} />
+            {data.expenses.map((e, i) => (
+              <TableRow
+                key={i}
+                columns={EXPENSE_COLUMNS}
+                cells={[e.label, pdfDateTime(e.date), pdfMoney(e.amount)]}
+              />
+            ))}
+            <TableRow bold columns={EXPENSE_COLUMNS} cells={["Total", "", pdfMoney(data.cashExpenses)]} />
+          </View>
+        </>
       )}
 
       {pending > 0 && (

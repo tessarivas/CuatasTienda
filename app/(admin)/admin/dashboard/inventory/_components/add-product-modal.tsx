@@ -20,6 +20,11 @@ interface AddProductModalProps {
   // Cuando el modal se abre desde el detalle de un proveedor, bloqueamos
   // el select al proveedor en cuestión.
   supplierId?: string;
+  // Desde Gastos ("Crear producto" en un artículo de una compra): el título
+  // ya viene escrito, no se pide cantidad (nace en 0: las piezas las sube el
+  // gasto al guardarse) y no hay "Guardar y agregar otro".
+  initialTitle?: string;
+  fromPurchase?: boolean;
 }
 
 // Qué botón se usó al guardar: "close" cierra el modal; "another" lo deja
@@ -33,6 +38,8 @@ export function AddProductModal({
   suppliers,
   type = "PRODUCT",
   supplierId: lockedSupplierId,
+  initialTitle,
+  fromPurchase = false,
 }: AddProductModalProps) {
   const isService = type === "SERVICE";
   const [title, setTitle] = React.useState("");
@@ -62,10 +69,12 @@ export function AddProductModal({
     if (lockedSupplierId) setSupplierId(lockedSupplierId);
   }, [lockedSupplierId, isOpen]);
 
-  // Cada vez que se abre empieza una tanda nueva.
+  // Cada vez que se abre empieza una tanda nueva (con el título que traiga).
   React.useEffect(() => {
-    if (isOpen) setAddedCount(0);
-  }, [isOpen]);
+    if (!isOpen) return;
+    setAddedCount(0);
+    if (initialTitle !== undefined) setTitle(initialTitle);
+  }, [isOpen, initialTitle]);
 
   React.useEffect(() => {
     return () => {
@@ -91,7 +100,7 @@ export function AddProductModal({
       !title.trim() ||
       !(priceValue > 0) ||
       !supplierId ||
-      (!isService && !(Number.isInteger(quantityValue) && quantityValue > 0))
+      (!isService && !fromPurchase && !(Number.isInteger(quantityValue) && quantityValue > 0))
     ) {
       toast.warning(
         isService
@@ -107,7 +116,8 @@ export function AddProductModal({
     formData.append("title", title.trim());
     formData.append("price", String(priceValue));
     formData.append("type", type);
-    if (!isService) formData.append("quantity", String(quantityValue));
+    if (fromPurchase) formData.append("fromPurchase", "1");
+    else if (!isService) formData.append("quantity", String(quantityValue));
     formData.append("supplierId", supplierId);
     if (image) formData.append("image", await compressImage(image, "product"));
 
@@ -166,7 +176,9 @@ export function AddProductModal({
           <DialogDescription>
             {isService
               ? "Los servicios no tienen inventario ni se pueden apartar; sólo se venden en caja."
-              : "Completa los detalles para registrar un nuevo producto en el inventario."}
+              : fromPurchase
+                ? "Las piezas se suman cuando registres el gasto. Aquí sólo pon el precio de venta."
+                : "Completa los detalles para registrar un nuevo producto en el inventario."}
           </DialogDescription>
         </DialogHeader>
         {/* Enter en cualquier campo = "Guardar y agregar otro", para
@@ -175,7 +187,7 @@ export function AddProductModal({
           id="add-product-form"
           onSubmit={(e) => {
             e.preventDefault();
-            handleSubmit("another");
+            handleSubmit(fromPurchase ? "close" : "another");
           }}
           className="grid gap-4 py-4"
         >
@@ -215,7 +227,7 @@ export function AddProductModal({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="price" className="text-right">
-              Precio <span className="-ml-1 text-my-red">*</span>
+              {fromPurchase ? "Precio de venta" : "Precio"} <span className="-ml-1 text-my-red">*</span>
             </Label>
             <Input
               id="price"
@@ -229,7 +241,7 @@ export function AddProductModal({
               className="col-span-3"
             />
           </div>
-          {!isService && (
+          {!isService && !fromPurchase && (
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="quantity" className="text-right">
                 Cantidad <span className="-ml-1 text-my-red">*</span>
@@ -323,16 +335,18 @@ export function AddProductModal({
           >
             {addedCount > 0 ? "Terminar" : "Cancelar"}
           </Button>
-          <Button
-            type="submit"
-            form="add-product-form"
-            variant="outline"
-            disabled={!!saving}
-            className="cursor-pointer"
-          >
-            {saving === "another" && <Loader2 className="animate-spin" />}
-            Guardar y agregar otro
-          </Button>
+          {!fromPurchase && (
+            <Button
+              type="submit"
+              form="add-product-form"
+              variant="outline"
+              disabled={!!saving}
+              className="cursor-pointer"
+            >
+              {saving === "another" && <Loader2 className="animate-spin" />}
+              Guardar y agregar otro
+            </Button>
+          )}
           <Button
             type="button"
             onClick={() => handleSubmit("close")}

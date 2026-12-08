@@ -4,10 +4,10 @@ import { imageFileError, uploadImage } from "./upload";
 // public_id determinista por cobro, para que volver a subirlo reemplace el
 // anterior en vez de acumular copias:
 //   comprobantes/ventas/{folio}   comprobantes/abonos/{paymentId}
-//   comprobantes/pedidos/{serviceOrderPaymentId}
+//   comprobantes/pedidos/{serviceOrderPaymentId}   comprobantes/gastos/{expenseId}
 export function uploadReceiptImage(
   file: Buffer,
-  kind: "ventas" | "abonos" | "pedidos",
+  kind: "ventas" | "abonos" | "pedidos" | "gastos",
   key: string
 ) {
   return uploadImage(file, "receipt", {

@@ -227,7 +227,9 @@ export async function POST(req: Request, { params }: Ctx) {
       if (closing) {
         if (sale.paymentMethod === "Efectivo") {
           const cashSales = closing.cashSales.minus(refund);
-          const expectedCash = closing.openingCash.plus(cashSales);
+          const expectedCash = closing.openingCash
+            .plus(cashSales)
+            .minus(closing.cashExpenses);
           await tx.cashClosing.update({
             where: { id: closing.id },
             data: {

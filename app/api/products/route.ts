@@ -229,10 +229,16 @@ export async function POST(req: Request) {
     const price = Number(priceStr).toFixed(2);
 
     // Los servicios no tienen inventario. Ignoramos cualquier `quantity`
-    // enviado y persistimos `null`. Los productos sí exigen cantidad > 0.
+    // enviado y persistimos `null`. Los productos sí exigen cantidad > 0,
+    // salvo los que se crean desde una compra en Gastos (`fromPurchase`):
+    // nacen en 0 porque sus piezas las sube el gasto al guardarse (con su
+    // StockMovement); si nacieran con piezas, se contarían dos veces.
+    const fromPurchase = formData.get("fromPurchase") === "1";
     let quantity: number | null;
     if (isService) {
       quantity = null;
+    } else if (fromPurchase) {
+      quantity = 0;
     } else {
       const parsed = Number(rawQuantity);
       if (!Number.isInteger(parsed) || parsed <= 0) {

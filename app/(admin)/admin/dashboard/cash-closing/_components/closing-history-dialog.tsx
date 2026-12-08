@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import * as React from "react";
 import {
   Dialog,
@@ -37,6 +38,8 @@ type HistoryRow = {
   cashPayments: string;
   bankTotal: string;
   expectedCash: string;
+  cashExpenses: string;
+  difference: string;
   pendingReceipts: number;
   User: { name: string };
 };
@@ -207,6 +210,7 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
                     efectivo esperado (caja principal) y banco. */}
                 <TableHead className="text-center">Total cobrado</TableHead>
                 <TableHead className="text-center">Efectivo esperado</TableHead>
+                <TableHead className="text-center">Diferencia</TableHead>
                 <TableHead className="text-center">Banco</TableHead>
                 <TableHead className="text-center">Pendientes</TableHead>
                 <TableHead className="pr-4 text-center">Cerró</TableHead>
@@ -215,13 +219,13 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
             <TableBody>
               {!rangeValid ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="h-20 text-center text-muted-foreground">
                     La fecha final debe ser igual o posterior a la inicial.
                   </TableCell>
                 </TableRow>
               ) : rows === null ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-20">
+                  <TableCell colSpan={7} className="h-20">
                     <div className="flex justify-center">
                       <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                     </div>
@@ -229,7 +233,7 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
                 </TableRow>
               ) : rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="h-20 text-center text-muted-foreground">
                     No hay cortes cerrados en {PERIOD_LABEL[period]}.
                   </TableCell>
                 </TableRow>
@@ -244,6 +248,24 @@ export function ClosingHistoryDialog({ open, onClose, onSelect }: ClosingHistory
                       </TableCell>
                       <TableCell className="text-center tabular-nums">
                         {formatMoney(Number(row.expectedCash))}
+                        {Number(row.cashExpenses) > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            con {formatMoney(Number(row.cashExpenses))} de gastos
+                          </span>
+                        )}
+                      </TableCell>
+                      {/* Faltante en rojo, sobrante en verde, cuadra en gris. */}
+                      <TableCell
+                        className={cn(
+                          "text-center tabular-nums",
+                          Number(row.difference) < 0 && "text-my-red-dark",
+                          Number(row.difference) > 0 && "text-my-green-dark",
+                          Number(row.difference) === 0 && "text-muted-foreground"
+                        )}
+                      >
+                        {Number(row.difference) === 0
+                          ? "Cuadra"
+                          : `${Number(row.difference) < 0 ? "−" : "+"}${formatMoney(Math.abs(Number(row.difference)))}`}
                       </TableCell>
                       <TableCell className="text-center tabular-nums">
                         {formatMoney(Number(row.bankTotal))}

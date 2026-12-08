@@ -101,6 +101,7 @@ model Product {
   createdBy                String?                    @db.Uuid
   User                     User?                      @relation(fields: [createdBy], references: [id])
   SaleCancellationItem     SaleCancellationItem[]
+  ExpenseItem              ExpenseItem[]
 }
 
 // Bitácora de entradas y salidas de inventario que NO son ventas: altas de
@@ -108,19 +109,23 @@ model Product {
 // sólo guarda el saldo actual, así que sin esta tabla el historial no se puede
 // reconstruir.
 model StockMovement {
-  id         Int               @id @default(autoincrement())
-  productId  Int
-  type       StockMovementType
-  quantity   Int // Siempre positivo; el signo lo da `type`.
-  reason     String?
+  id            Int               @id @default(autoincrement())
+  productId     Int
+  type          StockMovementType
+  quantity      Int // Siempre positivo; el signo lo da `type`.
+  reason        String?
   // Nombre de quien recoge físicamente la mercancía (repartidor, transportista).
   // Sólo aplica a `Retiro` — en `Alta` no hay nadie que "recoja" nada, entra
   // mercancía. Texto libre: no hay catálogo de repartidores.
-  pickedUpBy String?
-  createdAt  DateTime          @default(now())
-  createdBy  String            @db.Uuid
-  Product    Product           @relation(fields: [productId], references: [id])
-  User       User              @relation(fields: [createdBy], references: [id])
+  pickedUpBy    String?
+  createdAt     DateTime          @default(now())
+  createdBy     String            @db.Uuid
+  Product       Product           @relation(fields: [productId], references: [id])
+  User          User              @relation(fields: [createdBy], references: [id])
+  // Renglón de la compra (Gastos) que metió estas piezas, si vino de ahí.
+  // Null en altas hechas a mano con "Agregar unidades".
+  expenseItemId Int?
+  ExpenseItem   ExpenseItem?      @relation(fields: [expenseItemId], references: [id])
 
   @@index([productId, createdAt])
 }
@@ -212,6 +217,7 @@ model User {
   SupplierPromotion   SupplierPromotion[]
   Product             Product[]
   SaleCancellation    SaleCancellation[]
+  Expense             Expense[]
 }
 
 // Corte de caja: uno por día de la tienda (hora del Pacífico). Cubre los
@@ -238,7 +244,10 @@ model CashClosing {
   cashPayments Decimal  @db.Decimal(10, 2)
   // Tarjeta + transferencia (ventas y abonos); no pasa por la caja.
   bankTotal    Decimal  @db.Decimal(10, 2)
-  // Caja principal: openingCash + cashSales.
+  // Gastos pagados con efectivo de la caja del día (Expense.source = Caja).
+  // 0 en los cortes anteriores al módulo de gastos.
+  cashExpenses Decimal  @default(0) @db.Decimal(10, 2)
+  // Caja principal: openingCash + cashSales − cashExpenses.
   expectedCash Decimal  @db.Decimal(10, 2)
   countedCash  Decimal  @db.Decimal(10, 2)
   // countedCash − expectedCash (negativo = faltante).
@@ -426,4 +435,75 @@ model SaleCancellationItem {
   discount       Decimal          @default(0) @db.Decimal(10, 2)
   Cancellation   SaleCancellation @relation(fields: [cancellationId], references: [id], onDelete: Cascade)
   Product        Product          @relation(fields: [productId], references: [id])
+}
+
+// Gastos y compras de la tienda (migración expenses). Un registro por
+// factura o ticket: lo que se compró para revender (coca, sabritas, dulces:
+// sus renglones con producto suben piezas al inventario) y lo que no
+// (sillas, papel de baño, hojas para copias, luz, renta). Sirve para saber
+// cuánto se compró en un periodo (facturas, declaración) y, si se pagó con
+// el efectivo de la caja, para restarlo del esperado en el Corte de Caja.
+model Expense {
+  id           Int             @id @default(autoincrement())
+  // Día de la tienda de la compra (sin hora).
+  date         DateTime        @db.Date
+  // A quién se le compró (texto libre: "Coca-Cola", "Bimbo", "CFE").
+  vendor       String?
+  // Folio de la factura; opcional porque a veces no hay factura.
+  invoiceFolio String?
+  category     ExpenseCategory
+  // De dónde salió el dinero. Sólo "Caja" toca el corte.
+  source       ExpenseSource
+  // Lo que se pagó en total (lo que dice la factura o el ticket).
+  total        Decimal         @db.Decimal(10, 2)
+  notes        String?
+  receiptUrl   String?
+  createdBy    String          @db.Uuid
+  // Momento en que se registró: es lo que ubica un gasto de caja en la
+  // ventana del corte (como la fecha de una venta).
+  createdAt    DateTime        @default(now())
+  // Anulado (no se borra): deja de contar en totales y en el corte.
+  cancelledAt  DateTime?
+  User         User            @relation(fields: [createdBy], references: [id])
+  ExpenseItem  ExpenseItem[]
+
+  @@index([date])
+  @@index([createdAt])
+}
+
+// Renglón de una compra. Con productId, sus piezas entraron al inventario
+// (hay un StockMovement Alta ligado); sin él, es sólo gasto.
+model ExpenseItem {
+  id            Int             @id @default(autoincrement())
+  expenseId     Int
+  description   String
+  // Lo que se compró: piezas sueltas (packSize 1) o paquetes (un 12 de
+  // soda = quantity 1, packSize 12). Al inventario entran
+  // quantity × packSize piezas.
+  quantity      Int             @default(1)
+  packSize      Int             @default(1)
+  // Costo por lo comprado (por pieza o por paquete); opcional (a veces sólo
+  // se sabe el total de la factura). Por paquete para que sea exacto: $200
+  // el paquete de 12 no da centavos cerrados por pieza.
+  unitCost      Decimal?        @db.Decimal(10, 2)
+  productId     Int?
+  Expense       Expense         @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  Product       Product?        @relation(fields: [productId], references: [id])
+  StockMovement StockMovement[]
+
+  @@index([expenseId])
+}
+
+enum ExpenseSource {
+  Caja // efectivo de la caja del día
+  Ahorros // dinero guardado aparte
+  Banco // tarjeta o transferencia
+}
+
+enum ExpenseCategory {
+  Mercancia // para revender (coca, sabritas, dulces)
+  Insumos // hojas, tinta, bolsas, papel de baño
+  Mobiliario // sillas, anaqueles
+  Servicios // luz, agua, internet, renta
+  Otro
 }

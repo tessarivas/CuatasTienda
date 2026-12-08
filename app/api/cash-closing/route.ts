@@ -21,8 +21,11 @@ const closingInclude = { User: { select: { name: true } } } as const;
 // liquidaciones de apartados no entran: no traen dinero nuevo, ese dinero
 // entró antes como abono. La venta de un pedido de servicio tampoco: su
 // dinero entró con cada anticipo o pago (ServiceOrderPayment).
+// Los gastos pagados con el efectivo de la caja (Expense.source = Caja, no
+// anulados) salen de la caja principal; se ubican en la ventana por la hora
+// en que se registraron. Los de ahorros o banco no pasan por la caja.
 async function collect(from: Date, to: Date) {
-  const [sales, payments, orderPayments] = await Promise.all([
+  const [sales, payments, orderPayments, expenses] = await Promise.all([
     prisma.sale.findMany({
       where: {
         cancelledAt: null,
@@ -76,6 +79,18 @@ async function collect(from: Date, to: Date) {
         ServiceOrder: { select: { folio: true, customerName: true, supplierId: true } },
       },
     }),
+    prisma.expense.findMany({
+      where: { source: "Caja", cancelledAt: null, createdAt: { gte: from, lt: to } },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        createdAt: true,
+        vendor: true,
+        category: true,
+        total: true,
+        ExpenseItem: { select: { description: true }, orderBy: { id: "asc" }, take: 1 },
+      },
+    }),
   ]);
 
   const zero = new Prisma.Decimal(0);
@@ -100,7 +115,18 @@ async function collect(from: Date, to: Date) {
     if (p.method === "Efectivo") cashSales = cashSales.plus(amount);
     else bankTotal = bankTotal.plus(amount);
   }
-  return { sales, payments, orderPayments, cashSales, cashPayments, bankTotal };
+  let cashExpenses = zero;
+  for (const e of expenses) cashExpenses = cashExpenses.plus(e.total);
+  return {
+    sales,
+    payments,
+    orderPayments,
+    expenses,
+    cashSales,
+    cashPayments,
+    bankTotal,
+    cashExpenses,
+  };
 }
 
 // Dónde empieza el corte abierto: donde terminó el último corte. Si nunca
@@ -233,7 +259,11 @@ export async function GET(req: Request) {
       }));
       if (isLatest) {
         const late = await collect(closing.periodEnd, new Date());
-        lateCount = late.sales.length + late.payments.length + late.orderPayments.length;
+        lateCount =
+          late.sales.length +
+          late.payments.length +
+          late.orderPayments.length +
+          late.expenses.length;
       }
     }
 
@@ -254,10 +284,19 @@ export async function GET(req: Request) {
       byBusiness: day ? await byBusiness(day) : [],
       payments: day?.payments ?? [],
       orderPayments: day?.orderPayments ?? [],
+      expenses: (day?.expenses ?? []).map((e) => ({
+        id: e.id,
+        date: e.createdAt,
+        vendor: e.vendor,
+        category: e.category,
+        total: e.total,
+        description: e.ExpenseItem[0]?.description ?? null,
+      })),
       summary: {
         cashSales: (day?.cashSales ?? new Prisma.Decimal(0)).toFixed(2),
         cashPayments: (day?.cashPayments ?? new Prisma.Decimal(0)).toFixed(2),
         bankTotal: (day?.bankTotal ?? new Prisma.Decimal(0)).toFixed(2),
+        cashExpenses: (day?.cashExpenses ?? new Prisma.Decimal(0)).toFixed(2),
       },
       closing,
       lateCount,
@@ -326,12 +365,14 @@ export async function PUT(req: Request) {
   // caja de apartados.
   const summarize = async (from: Date, to: Date) => {
     const day = await collect(from, to);
-    const expectedCash = openingCash.plus(day.cashSales);
+    // Gastos pagados con el efectivo de la caja salen de la caja principal.
+    const expectedCash = openingCash.plus(day.cashSales).minus(day.cashExpenses);
     return {
       openingCash,
       cashSales: day.cashSales,
       cashPayments: day.cashPayments,
       bankTotal: day.bankTotal,
+      cashExpenses: day.cashExpenses,
       expectedCash,
       countedCash,
       difference: countedCash.minus(expectedCash),
