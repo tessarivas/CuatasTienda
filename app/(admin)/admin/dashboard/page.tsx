@@ -48,7 +48,7 @@ const SHORTCUTS: { label: string; href: string; icon: LucideIcon; primary?: bool
   { label: "Corte de caja", href: "/admin/dashboard/cash-closing", icon: Lock },
   { label: "Ventas", href: "/admin/dashboard/sales", icon: Receipt },
   { label: "Apartados", href: "/admin/dashboard/clients", icon: ClipboardList },
-  { label: "Pedidos", href: "/admin/dashboard/service-orders?nuevo=1", icon: Wrench },
+  { label: "Pedidos", href: "/admin/dashboard/service-orders/new", icon: Wrench },
   { label: "Inventario", href: "/admin/dashboard/inventory", icon: Package },
 ];
 

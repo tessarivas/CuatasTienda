@@ -12,6 +12,7 @@ import {
   ORDER_SELECT,
   addOrderPayment,
   checkOrderProducts,
+  itemCreateData,
   isValidMethod,
   parseAmountCents,
   parseOrderBody,
@@ -92,7 +93,7 @@ export async function POST(req: Request) {
     prisma.$transaction(async (tx) => {
       const supplier = await tx.supplier.findUnique({
         where: { id: supplierId },
-        select: { servicePrefix: true, businessName: true, name: true },
+        select: { servicePrefix: true, businessName: true, name: true, orderMaterials: true },
       });
       if (!supplier) return { error: "Negocio no encontrado" as const, status: 404 };
 
@@ -106,7 +107,7 @@ export async function POST(req: Request) {
           supplierId,
           ...parsed.customer,
           createdBy: sessionUser.id,
-          ServiceOrderItem: { create: parsed.items },
+          ServiceOrderItem: { create: itemCreateData(parsed.items, supplier.orderMaterials) },
         },
         select: { id: true },
       });

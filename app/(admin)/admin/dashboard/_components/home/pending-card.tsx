@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { CardActionButton } from "../../suppliers/_components/card-action-button";
 import { type DashboardData, type SupplierCutoffPending, dayLabel, money } from "./types";
 import { toast } from "@/lib/toast";
+import { storeDateString } from "@/lib/store-time";
 
 type Tone = "yellow" | "green" | "purple" | "pink" | "orange" | "blue";
 
@@ -316,13 +317,33 @@ export function PendingCard({ pending }: { pending: DashboardData["pending"] }) 
             icon={ClipboardList}
             tone="blue"
             title="Servicios por entregar"
-            subtitle="Se cobran cuando el cliente recoge"
+            subtitle={(() => {
+              const ready = serviceOrders.filter((o) => o.ready).length;
+              const late = serviceOrders.filter((o) => !!o.promisedDate && o.promisedDate < storeDateString()).length;
+              const parts = [
+                ready > 0 && `${ready} ${ready === 1 ? "listo" : "listos"} para recoger`,
+                late > 0 && `${late} ${late === 1 ? "atrasado" : "atrasados"}`,
+              ].filter(Boolean);
+              return parts.length ? parts.join(" · ") : "Se cobran cuando el cliente recoge";
+            })()}
             count={serviceOrders.length}
           >
-            {serviceOrders.map((o) => (
-              <DetailRow key={o.id} href="/admin/dashboard/service-orders">
+            {/* Listos primero (ya se pueden avisar), luego por fecha prometida. */}
+            {[...serviceOrders]
+              .sort((a, b) => Number(b.ready) - Number(a.ready) || (a.promisedDate ?? "9").localeCompare(b.promisedDate ?? "9"))
+              .map((o) => (
+              <DetailRow key={o.id} href={`/admin/dashboard/service-orders?ver=${o.id}`}>
                 <span className="w-16 shrink-0 font-mono text-xs">{o.folio}</span>
                 <span className="min-w-0 flex-1 truncate">{o.customerName}</span>
+                {o.ready ? (
+                  <span className="shrink-0 rounded-md bg-my-blue-light px-1.5 py-px text-xs font-medium text-my-blue-dark">
+                    Listo
+                  </span>
+                ) : o.promisedDate && o.promisedDate < storeDateString() ? (
+                  <span className="shrink-0 rounded-md bg-my-red-light px-1.5 py-px text-xs font-medium text-my-red-dark">
+                    Atrasado
+                  </span>
+                ) : null}
                 <span className="w-24 shrink-0 text-right font-medium tabular-nums">{money(o.total)}</span>
               </DetailRow>
             ))}

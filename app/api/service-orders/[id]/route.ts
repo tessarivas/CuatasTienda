@@ -5,6 +5,7 @@ import { isFolioCollision } from "@/lib/sales/folio";
 import {
   ORDER_SELECT,
   checkOrderProducts,
+  itemCreateData,
   orderMoney,
   parseOrderBody,
   settleIfPaid,
@@ -15,6 +16,25 @@ type Ctx = { params: Promise<{ id: string }> };
 function parseId(raw: string) {
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+// GET /api/service-orders/[id] — un pedido (para la página de editar).
+export async function GET(_req: Request, { params }: Ctx) {
+  const { id: rawId } = await params;
+  const id = parseId(rawId);
+  if (id === null) {
+    return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  }
+  try {
+    const order = await prisma.serviceOrder.findUnique({ where: { id }, select: ORDER_SELECT });
+    if (!order) {
+      return NextResponse.json({ error: "Pedido no encontrado" }, { status: 404 });
+    }
+    return NextResponse.json(order);
+  } catch (err) {
+    console.error("GET pedido de servicio falló", err);
+    return NextResponse.json({ error: "No se pudo cargar el pedido" }, { status: 500 });
+  }
 }
 
 // PATCH /api/service-orders/[id]
@@ -47,7 +67,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const result = await prisma.$transaction(async (tx) => {
       const order = await tx.serviceOrder.findUnique({
         where: { id },
-        select: { status: true, supplierId: true },
+        select: { status: true, supplierId: true, Supplier: { select: { orderMaterials: true } } },
       });
       if (!order) return { error: "Pedido no encontrado" as const, status: 404 };
       if (order.status !== "PorEntregar") {
@@ -87,7 +107,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
         where: { id },
         data: {
           ...parsed.customer,
-          ServiceOrderItem: { create: parsed.items },
+          ServiceOrderItem: { create: itemCreateData(parsed.items, order.Supplier.orderMaterials) },
         },
       });
       // Si el total nuevo quedó igual a lo pagado, ya está pagado completo.

@@ -59,7 +59,15 @@ export type DashboardData = {
     receipts: { key: string; label: string; method: string; amount: number; date: string }[];
     supplierCutoffs: SupplierCutoffPending[];
     coverable: { clientId: number; name: string; balance: number; items: number }[];
-    serviceOrders: { id: number; folio: string; customerName: string; createdAt: string; total: number }[];
+    serviceOrders: {
+      id: number;
+      folio: string;
+      customerName: string;
+      createdAt: string;
+      promisedDate: string | null; // "YYYY-MM-DD"
+      ready: boolean; // listo para recoger
+      total: number;
+    }[];
   };
 };
 

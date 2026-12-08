@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { type Supplier } from "@/lib/data";
 import { Pencil, Trash2, User } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -42,6 +43,7 @@ export function EditSupplierModal({
   const [cellphone, setCellphone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [servicePrefix, setServicePrefix] = React.useState("");
+  const [orderMaterials, setOrderMaterials] = React.useState(false);
   const [image, setImage] = React.useState<File | null>(null);
   const [loading, setLoading] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -69,6 +71,7 @@ export function EditSupplierModal({
     setCellphone(supplier.cellphone ?? "");
     setEmail(supplier.email ?? "");
     setServicePrefix(supplier.servicePrefix ?? "");
+    setOrderMaterials(!!supplier.orderMaterials);
     setImage(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, [isOpen, supplier]);
@@ -90,6 +93,7 @@ export function EditSupplierModal({
           cellphone: cellphone.trim() || null,
           email: email.trim() || null,
           servicePrefix: servicePrefix.trim().toUpperCase() || null,
+          orderMaterials,
         }),
       });
 
@@ -192,6 +196,27 @@ export function EditSupplierModal({
                 Vacío = se toman del nombre.
               </p>
             </div>
+          </div>
+
+          {/* Pedidos con prendas lisas u otro material que hay que comprar:
+              el pedido pide tipo de prenda, tela, talla… y sale en la
+              Lista para pedir. */}
+          <div className="grid grid-cols-4 items-start gap-4">
+            <span />
+            <label className="col-span-3 flex cursor-pointer items-start gap-2 text-sm">
+              <Checkbox
+                className="mt-0.5"
+                checked={orderMaterials}
+                onCheckedChange={(v) => setOrderMaterials(v === true)}
+              />
+              <span>
+                Sus pedidos llevan material a pedir
+                <span className="block text-xs text-muted-foreground">
+                  Prendas lisas, tazas… En el pedido se anota la prenda, tela, talla y color, y sale en la Lista para
+                  pedir.
+                </span>
+              </span>
+            </label>
           </div>
 
           <div className="grid grid-cols-4 items-center gap-4">

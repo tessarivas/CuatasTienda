@@ -10,8 +10,8 @@ clients with credit balances, layaways ("apartados"), and a POS screen.
 Check `TODO.md` for agreed-but-not-built work. Finished items are marked `- [x]` and moved to
 its dated **Completado** section at the bottom (don't just delete them). Currently open: exporting/printing barcode labels (the label itself already renders:
 `dashboard/_components/product-label.tsx`, Code 128 via `jsbarcode`, shown in the product detail
-modal with the barcode, code, supplier and price); and a store-expenses module
-(gastos) that feeds the cash closing.
+modal with the barcode, code, supplier and price), plus "a futuro" ideas under Gastos (drafts,
+a vendor catalog, a saved history of the Lista para pedir).
 
 The list pages `suppliers/page.tsx` and `clients/page.tsx` share one layout: title left, search +
 primary CTA right on the same row, then a 3-card highlights row, then a `grid-cols-2
@@ -430,6 +430,12 @@ stock. The cart/discount UI still lives in `DashboardContext`, but checkout writ
   adjusts that corte like "Corregir" (cash → cashSales/expected/difference, else bankTotal). The
   refund is cash handed back; it never shows as a separate line. UI: "Cancelar venta" in the sale
   detail modal → pick pieces → a second confirmation (`cancel-sale-dialog.tsx`).
+- **Selling from Inventario**: a checkbox column in `inventory/_components/products-table.tsx`
+  (only what `canSell` allows, `lib/products/status.ts`) + a green sticky bar "N seleccionados ·
+  $X · Vender", and a "Vender" button in the product detail (`showSell`). Both go to
+  `/admin/dashboard/pos?vender=12,15,18`: the POS adds one piece of each once products load
+  (read from `window.location`, then the param is cleared), pins them first in the grid with a
+  green border and a dismissable notice (`focusIds` in `product-grid.tsx`) until the sale.
 - **Apartar from the POS** (`POST /api/layaways`): "Apartar" next to "Cobrar" reserves the whole
   cart for an existing or new client, with an optional first abono, in one transaction (all or
   nothing). One `LayawayItem` per piece at list price; disabled if the cart has a service; warns
@@ -465,12 +471,66 @@ only while "Por entregar" and not fully paid, and never below what's been paid.
   editing) is the **only** way a service shows in the new-pedido form: unmarked ones never list
   (no "none marked → show all" fallback), except one already on the order (from "Registrar" or an
   old pedido). Suppliers with no marked service don't appear in its supplier select.
-- Inventory → Servicios → "Registrar" links to `service-orders?nuevo=1&servicio={id}`.
+- **New/edit is its own page**, `service-orders/new` (`?servicio={id}` from Inventario →
+  Servicios → "Registrar", `?editar={id}` from the detail), form in `_components/order-form.tsx`
+  with the unsaved-changes guard. Saving returns to the list with `?ver={id}`, which opens that
+  order (Inicio → Pendientes links there too). Old `?nuevo=1` links redirect to it.
+- **Per order**: `channel` (enum `OrderChannel`: WhatsApp / Facebook / Instagram / EnTienda),
+  `promisedDate` (`@db.Date`, "Para cuándo"; past it and still pending = "Atrasado") and
+  `readyAt` = **"Listo para recoger"**: a sub-state of `PorEntregar`, *not* an enum value, so
+  pay/deliver/edit/cancel rules don't change (`POST …/[id]/ready { ready }`). UI stages come from
+  `orderStage()` in `service-order-utils.ts` (En proceso / Listo / Entregado / Cancelado); "Pagado"
+  tag = pending with a `Sale`. The detail has phone/WhatsApp links (`whatsappLink`, 10 digits →
+  +52), the payments with who received them, Marcar listo → Avisar → Anticipo → Entregar y cobrar,
+  and **Cancelar pedido confirmed inline** (no dialog on top of a dialog).
+- **Per service line**: `price` is still the final unit price used for every total; `basePrice` +
+  `ServiceOrderItemCharge` rows (signed amount **per piece**: "+$60 estampado", "−$20 mayoreo") are
+  the breakdown; `parseOrderBody` computes `price = base + charges` server-side. `notes` for
+  design details. The deposit defaults to half the total (La mitad / Pagó todo / Sin anticipo /
+  Otro monto).
+- **Material a pedir** (only suppliers with `Supplier.orderMaterials`, checkbox in Editar negocio,
+  off by default; e.g. Cuatas Personalizados): a 1:1 `ServiceOrderItemMaterial` row per line —
+  `kind` "Prenda" (garment, fabric, neck, sleeve, fit Unisex/Dama/Juvenil/Infantil, size, color)
+  or "Otro" (free text + color). Lists and the one-line wording ("Camiseta algodón cuello redondo
+  manga corta, negro, talla L juvenil"; sizes "M de dama", "4 años") live in
+  `lib/services/materials.ts`. The server drops the material if the supplier doesn't have the flag.
+  It never changes what's charged.
+- **"Lista para pedir"** (`_components/supply-list-dialog.tsx`): builds, client-side from the loaded
+  orders, the text of blank materials to order (by supplier, stage, "desde" date and service;
+  "Juntar iguales" or "Por pedido"), copy only. **Nothing is saved.**
 - Printing: `ServiceOrderTicket` (58 mm, `dashboard/_components/ticket.tsx`) and a letter PDF
-  (`lib/pdf/service-order-report.tsx`). Pendientes on the home page lists "Servicios por entregar".
+  (`lib/pdf/service-order-report.tsx`); both carry promised date, channel and each line's
+  `itemDetailLines` (material, charges, notes). Pendientes on the home page lists "Servicios por
+  entregar", ready ones first, with Listo/Atrasado tags.
 - A supplier with pedidos can't be deleted (409); a service used in a pedido can't be
   permanently deleted. UI copy uses store words ("Por entregar", "Entregar y cobrar", "Letras del
   folio"), never system terms.
+
+### Gastos y compras (`dashboard/expenses/`, `/api/expenses/*`)
+
+Migrations `expenses` + `expense_pack_size`. One `Expense` per invoice/ticket: `date` (`@db.Date`),
+`vendor` ("Comprado a"; never "proveedor" in UI), optional `invoiceFolio`, `category`
+(`ExpenseCategory`: Mercancia / Insumos / Mobiliario / Servicios / Otro), `source`
+(`ExpenseSource`: **Caja** = cash from the day's drawer, Ahorros, Banco), `total` (what the invoice
+says; per-line costs are optional), `receiptUrl` (`comprobantes/gastos/{id}`), `createdBy` from the
+session. Lines (`ExpenseItem`): `quantity` × `packSize` pieces (a "12 de soda" = 1 × 12),
+`unitCost` per piece or per pack, and **`productId` only for "Para vender" lines**, which add
+stock in the same transaction (a `StockMovement` Alta with `expenseItemId`, like "Agregar
+unidades"; `Vendido` → `Disponible`). A product can be created from a line (`AddProductModal`
+with `fromPurchase`: `POST /api/products` allows quantity 0 then, so pieces aren't counted twice).
+Shared validation: `lib/expenses-parse.ts`; labels/rules: `lib/expenses.ts`.
+
+- **Cash closing:** only `source = Caja`, not cancelled, placed in the window by `createdAt`;
+  `expectedCash = openingCash + cashSales − cashExpenses` (`CashClosing.cashExpenses`, default 0).
+  "Caja" is only allowed for today's date (a back-dated cash expense would land in today's corte).
+  Sale cancellation and expense edit/cancel re-adjust an already closed corte.
+- **Never deleted, only cancelled** (`POST …/[id]/cancel`): takes back the pieces it added (409 if
+  they were sold/reserved) and fixes a closed corte. **Edit** (`PATCH …/[id]`, page
+  `expenses/new?editar={id}`): everything except inventory lines (shown locked; cancel and
+  re-register to change those); a Caja expense keeps its source and date; non-Caja can't become Caja.
+- UI: list page with period/category/source filters and PDF (`lib/pdf/expenses-report.tsx`);
+  "Registrar gasto" is its own page (`expenses/new`) with category cards, "Para vender / Sólo
+  gasto" per article, "i" help, "Registrar otro al terminar" and the unsaved-changes guard.
 
 ### Supplier promotions ("Promociones")
 
@@ -573,6 +633,10 @@ To preview a report outside the browser, bundle it with esbuild to ESM
   sale made after closing lands in the next corte automatically. Only **today** can be closed; any
   closed corte can be **corrected** (admin-only) — the window never moves, totals are re-snapshotted
   inside it. A past day with no corte has no data (its cobros went to the next one).
+- **Layout** (`cash-closing/page.tsx` + `_components/`): "Cuadrar caja principal" sticky on the left
+  (fondo + ventas en efectivo + pedidos en efectivo − gastos de caja = esperado → contado →
+  diferencia, with "i" help), the "Caja de apartados" card below it, and "Detalle del corte" on the
+  right with tabs (Por negocio · Abonos · Banco · Gastos). "Cortes anteriores" shows Diferencia.
 - **Two cash boxes:** the main drawer expects opening float (default $200, editable) + POS cash sales.
   **Cash abonos go to a separate "caja de apartados"**, shown on its own line and not added to the
   main expected cash or counted. Layaway liquidations are excluded entirely (that money already came
@@ -669,6 +733,18 @@ the browser picks a screen-wide variant. New upload or image spots must follow b
   change the screen with no feedback in between. E.g. a sale row in Historial de Movimientos swaps
   its "Venta" tag for a spinner while `GET /api/sales/[id]` loads, then the ticket modal opens.
   **Never on the mouse cursor**: no `cursor-wait` / `cursor-progress` (the owners said no).
+- **Tooltips are ours, never the native `title`** (gray, different per browser):
+  `dashboard/_components/tip.tsx` (`<Tip content=…>`, `wrap` for disabled buttons, `delay` for
+  truncated names). Field help is `InfoTip` (`_components/info-tip.tsx`, an "i" that opens on hover
+  *and* tap, since Radix tooltips never open on touch).
+- **Long forms on their own page** (Registrar gasto, Nuevo pedido) use
+  `useUnsavedChangesGuard(dirty)` (`_components/unsaved-changes-guard.tsx`): beforeunload + a
+  capture-phase click listener on `<a>` (the App Router can't block navigation), with
+  `confirmLeave(href)` for the page's own buttons. It doesn't cover the browser's back button.
+- **Destructive actions confirm**, inline when possible (red, "¿Quitar…?" Quitar / No), not a
+  dialog over another dialog. Trash icons are neutral and turn red on hover.
+- **Table pagination**: `TablePagination` takes `sizeOptions={PAGE_SIZE_OPTIONS}` (10/25/50/100) on
+  tables; card grids don't.
 - **Notifications are toasts, never `alert()`.** `toast.success / error / warning / info(message)`
   from `lib/toast.ts` — a tiny store outside React, so it can be called from any handler without
   hooks. `<Toaster />` (`components/smoothui/basic-toast`, SmoothUI's Basic Toast adapted to the
@@ -687,7 +763,12 @@ the browser picks a screen-wide variant. New upload or image spots must follow b
   fix that worked: append a comment to `app/globals.css`, wait a few seconds, revert it — Tailwind
   rescans without a server restart.
 
-- **Mobile overflow:** `<main>` is `overflow-auto`, so anything wider than the screen makes the
+- **Page "cut off" after scrolling (fixed 2026-12-08):** an `absolute` descendant (the `sr-only` of the
+  pagination "…") escaped the unpositioned scroll container, made the document taller than the
+  screen and the whole page scrolled. `dashboard/layout.tsx` now has `SidebarInset h-svh
+  overflow-hidden` and the scroll container is `<div class="relative flex-1 min-h-0 overflow-auto">`
+  — keep it `relative`.
+- **Mobile overflow:** the scroll container is `overflow-auto`, so anything wider than the screen makes the
   whole page scroll sideways instead of wrapping. Rows of header buttons/filters need `flex-wrap`;
   `table-fixed` tables with % widths need a `min-w-[…rem]` so they slide sideways inside their
   container instead of overlapping columns; full-height "app-like" layouts (`clients/[id]`, POS)

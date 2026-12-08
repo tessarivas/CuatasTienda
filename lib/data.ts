@@ -12,6 +12,7 @@ export type Supplier = {
   logo?: string;
   cutoffDay?: number;    // day of month (1–31), nullable in DB
   servicePrefix?: string | null; // letras del folio de pedidos (CO → CO-001)
+  orderMaterials?: boolean; // sus pedidos llevan "material a pedir" (prendas lisas…)
 };
 
 

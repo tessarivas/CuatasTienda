@@ -198,6 +198,9 @@ model Supplier {
   // Letras del folio de sus pedidos de servicio (CO → CO-001). null = se
   // calculan del nombre (lib/services/folio.ts).
   servicePrefix     String?
+  // Sus pedidos de servicio llevan "material a pedir" (prendas lisas, tazas…)
+  // para la Lista para pedir (p. ej. Cuatas Personalizados).
+  orderMaterials    Boolean             @default(false)
   ServiceOrder      ServiceOrder[]
   SupplierPromotion SupplierPromotion[]
 }
@@ -312,6 +315,15 @@ model ServiceOrder {
   createdBy           String                @db.Uuid
   deliveredAt         DateTime?
   cancelledAt         DateTime?
+  // Para cuándo se le prometió al cliente (día de la tienda). Opcional.
+  promisedDate        DateTime?             @db.Date
+  // "Listo para recoger": el trabajo ya se terminó pero no se ha entregado.
+  // Es un paso dentro de PorEntregar (no otro estado del enum), así que
+  // anticipos, editar, cancelar y entregar funcionan igual que antes.
+  readyAt             DateTime?
+  // Por dónde llegó el pedido (WhatsApp, Facebook, Instagram, en tienda).
+  // Null en los pedidos anteriores.
+  channel             OrderChannel?
   saleId              Int?                  @unique
   Supplier            Supplier              @relation(fields: [supplierId], references: [id])
   User                User                  @relation(fields: [createdBy], references: [id])
@@ -326,14 +338,69 @@ model ServiceOrder {
 }
 
 model ServiceOrderItem {
-  id           Int          @id @default(autoincrement())
-  orderId      Int
-  productId    Int
-  description  String
-  quantity     Int          @default(1)
-  price        Decimal      @db.Decimal(10, 2)
-  ServiceOrder ServiceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  Product      Product      @relation(fields: [productId], references: [id])
+  id                       Int                       @id @default(autoincrement())
+  orderId                  Int
+  productId                Int
+  description              String
+  quantity                 Int                       @default(1)
+  // Precio final por pieza (lo que se cobra): basePrice + los ajustes. Toda
+  // la cuenta del pedido (total, anticipos, la venta) sigue usando éste.
+  price                    Decimal                   @db.Decimal(10, 2)
+  // Precio base por pieza antes de ajustes (p. ej. camiseta desde $180).
+  // Null en los renglones anteriores o sin ajustes.
+  basePrice                Decimal?                  @db.Decimal(10, 2)
+  // Detalles: dónde va cada elemento del diseño, tela, etc.
+  notes                    String?
+  ServiceOrder             ServiceOrder              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  Product                  Product                   @relation(fields: [productId], references: [id])
+  ServiceOrderItemCharge   ServiceOrderItemCharge[]
+  // Material a pedir (sólo negocios con Supplier.orderMaterials).
+  ServiceOrderItemMaterial ServiceOrderItemMaterial?
+
+  @@index([orderId])
+}
+
+// Material liso a pedir para un servicio del pedido (la prenda o el material
+// sobre el que se personaliza), para la "Lista para pedir". Tabla aparte
+// porque casi ningún negocio lo usa: sólo existe la fila cuando el negocio
+// tiene orderMaterials. No cambia el cobro. Valores en lib/services/materials.ts.
+model ServiceOrderItemMaterial {
+  id               Int              @id @default(autoincrement())
+  itemId           Int              @unique
+  // "Prenda" (tipo, tela, cuello, manga, corte, talla, color) u "Otro"
+  // (material en texto, p. ej. "Taza blanca 11 oz", y color).
+  kind             String
+  garment          String?
+  fabric           String?
+  neck             String?
+  sleeve           String?
+  // Unisex, Dama, Juvenil o Infantil (talla en años).
+  fit              String?
+  material         String?
+  size             String?
+  color            String?
+  ServiceOrderItem ServiceOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+// Ajuste al precio de un servicio del pedido, por pieza, que ve el cliente:
+// "+$60 estampado en la espalda", "−$20 mayoreo". El precio del renglón ya
+// los incluye; aquí sólo queda el desglose para el ticket y la nota.
+model ServiceOrderItemCharge {
+  id               Int              @id @default(autoincrement())
+  itemId           Int
+  description      String
+  // Por pieza; negativo = descuento.
+  amount           Decimal          @db.Decimal(10, 2)
+  ServiceOrderItem ServiceOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+}
+
+enum OrderChannel {
+  WhatsApp
+  Facebook
+  Instagram
+  EnTienda
 }
 
 enum ServiceOrderStatus {
@@ -358,6 +425,7 @@ model ServiceOrderPayment {
   User         User          @relation(fields: [receivedBy], references: [id])
 
   @@index([date])
+  @@index([orderId])
 }
 
 // Promoción de un proveedor (#34): descuento a todos sus productos durante

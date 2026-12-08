@@ -1,5 +1,6 @@
-import { Prisma, PaymentMethod } from "@/generated/prisma/client";
+import { Prisma, PaymentMethod, OrderChannel } from "@/generated/prisma/client";
 import { nextFolio } from "@/lib/sales/folio";
+import { storeDayRange } from "@/lib/store-time";
 
 // Lo que regresan las rutas de pedidos de servicio (/api/service-orders/*):
 // el pedido con su proveedor, quién lo registró, sus servicios y, si ya se
@@ -13,7 +14,10 @@ export const ORDER_SELECT = {
   createdAt: true,
   deliveredAt: true,
   cancelledAt: true,
-  Supplier: { select: { id: true, name: true, businessName: true } },
+  promisedDate: true,
+  readyAt: true,
+  channel: true,
+  Supplier: { select: { id: true, name: true, businessName: true, orderMaterials: true } },
   User: { select: { name: true } },
   Sale: { select: { id: true, folio: true, date: true, paymentMethod: true, total: true } },
   ServiceOrderItem: {
@@ -24,7 +28,26 @@ export const ORDER_SELECT = {
       description: true,
       quantity: true,
       price: true,
+      basePrice: true,
+      notes: true,
+      ServiceOrderItemMaterial: {
+        select: {
+          kind: true,
+          garment: true,
+          fabric: true,
+          neck: true,
+          sleeve: true,
+          fit: true,
+          material: true,
+          size: true,
+          color: true,
+        },
+      },
       Product: { select: { title: true } },
+      ServiceOrderItemCharge: {
+        orderBy: { id: "asc" },
+        select: { id: true, description: true, amount: true },
+      },
     },
   },
   ServiceOrderPayment: {
@@ -47,10 +70,58 @@ export type OrderItemInput = {
   productId: number;
   description: string;
   quantity: number;
-  price: string; // ya con .toFixed(2)
+  // Precio final por pieza (base + ajustes), ya con .toFixed(2).
+  price: string;
+  basePrice: string | null;
+  notes: string | null;
+  // Material a pedir (ver lib/services/materials.ts); null = sin material.
+  material: MaterialInput | null;
+  // Ajustes por pieza: "+60.00" estampado, "-20.00" mayoreo.
+  charges: { description: string; amount: string }[];
 };
 
-export type OrderCustomerInput = { customerName: string; customerPhone: string | null };
+export type MaterialInput = {
+  kind: "Prenda" | "Otro";
+  garment: string | null;
+  fabric: string | null;
+  neck: string | null;
+  sleeve: string | null;
+  fit: string | null;
+  material: string | null;
+  size: string | null;
+  color: string | null;
+};
+
+export const VALID_CHANNELS: ReadonlyArray<OrderChannel> = [
+  OrderChannel.WhatsApp,
+  OrderChannel.Facebook,
+  OrderChannel.Instagram,
+  OrderChannel.EnTienda,
+];
+
+// Lo que se guarda de cada servicio del pedido, con sus ajustes anidados
+// (POST y PATCH lo usan igual). `withMaterials` = el negocio tiene encendido
+// "Sus pedidos llevan material a pedir" (Supplier.orderMaterials); si no, el
+// material no se guarda aunque llegue en el cuerpo.
+export const itemCreateData = (items: OrderItemInput[], withMaterials: boolean) =>
+  items.map((i) => ({
+    productId: i.productId,
+    description: i.description,
+    quantity: i.quantity,
+    price: i.price,
+    basePrice: i.basePrice,
+    notes: i.notes,
+    ServiceOrderItemCharge: { create: i.charges },
+    ...(withMaterials && i.material ? { ServiceOrderItemMaterial: { create: i.material } } : {}),
+  }));
+
+export type OrderCustomerInput = {
+  customerName: string;
+  customerPhone: string | null;
+  // Para cuándo se prometió (medianoche UTC del día, columna @db.Date).
+  promisedDate: Date | null;
+  channel: OrderChannel | null;
+};
 
 // Validación manual (como el resto de las rutas) de lo que manda el modal
 // del pedido. Regresa los datos limpios o el mensaje de error en español.
@@ -60,6 +131,8 @@ export function parseOrderBody(body: unknown):
   const input = body as {
     customerName?: unknown;
     customerPhone?: unknown;
+    promisedDate?: unknown;
+    channel?: unknown;
     items?: unknown;
   };
 
@@ -74,14 +147,49 @@ export function parseOrderBody(body: unknown):
     if (customerPhone && customerPhone.length > 30) return { error: "El teléfono es demasiado largo" };
   }
 
+  // Fecha prometida opcional: "YYYY-MM-DD" (día de la tienda) o vacía.
+  let promisedDate: Date | null = null;
+  if (input.promisedDate !== undefined && input.promisedDate !== null && input.promisedDate !== "") {
+    if (typeof input.promisedDate !== "string" || !storeDayRange(input.promisedDate)) {
+      return { error: "Fecha prometida inválida" };
+    }
+    promisedDate = new Date(`${input.promisedDate}T00:00:00.000Z`);
+  }
+
+  let channel: OrderChannel | null = null;
+  if (input.channel !== undefined && input.channel !== null && input.channel !== "") {
+    if (!(VALID_CHANNELS as readonly unknown[]).includes(input.channel)) {
+      return { error: "Elige por dónde llegó el pedido" };
+    }
+    channel = input.channel as OrderChannel;
+  }
+
   if (!Array.isArray(input.items) || input.items.length === 0) {
     return { error: "Agrega al menos un servicio" };
   }
   if (input.items.length > MAX_ITEMS) return { error: "Demasiados servicios en un pedido" };
 
   const items: OrderItemInput[] = [];
+  const optionalText = (value: unknown, max: number) => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "string") return undefined;
+    const t = value.trim();
+    return t.length > max ? undefined : t || null;
+  };
+  const SIGNED_MONEY = /^-?\d+(\.\d{1,2})?$/;
+
   for (const raw of input.items) {
-    const item = raw as { productId?: unknown; description?: unknown; quantity?: unknown; price?: unknown };
+    const item = raw as {
+      productId?: unknown;
+      description?: unknown;
+      quantity?: unknown;
+      price?: unknown;
+      basePrice?: unknown;
+      material?: unknown;
+      color?: unknown;
+      notes?: unknown;
+      charges?: unknown;
+    };
     const productId = Number(item.productId);
     if (!Number.isInteger(productId) || productId <= 0) return { error: "Elige el servicio de cada renglón" };
     const description = typeof item.description === "string" ? item.description.trim() : "";
@@ -91,15 +199,87 @@ export function parseOrderBody(body: unknown):
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
       return { error: "La cantidad debe ser un número entero de 1 en adelante" };
     }
-    const priceStr =
-      typeof item.price === "string" || typeof item.price === "number" ? String(item.price).trim() : "";
-    if (!MONEY_PATTERN.test(priceStr) || Number(priceStr) >= 100_000_000) {
-      return { error: "El precio debe tener hasta dos decimales" };
+    const notes = optionalText(item.notes, 1000);
+    if (notes === undefined) return { error: "Revisa las notas de un servicio" };
+
+    // Material a pedir (opcional): { kind: "Prenda" | "Otro", garment, …, size, color }.
+    let material: MaterialInput | null = null;
+    if (item.material !== undefined && item.material !== null) {
+      const m = item.material as Record<string, unknown>;
+      if (m.kind !== "Prenda" && m.kind !== "Otro") return { error: "Revisa el material de un servicio" };
+      const fields = {
+        garment: optionalText(m.garment, 60),
+        fabric: optionalText(m.fabric, 40),
+        neck: optionalText(m.neck, 30),
+        sleeve: optionalText(m.sleeve, 30),
+        fit: optionalText(m.fit, 30),
+        material: optionalText(m.material, 150),
+        size: optionalText(m.size, 40),
+        color: optionalText(m.color, 60),
+      };
+      if (Object.values(fields).some((v) => v === undefined)) {
+        return { error: "Revisa el material de un servicio" };
+      }
+      const f = fields as Record<keyof typeof fields, string | null>;
+      if (m.kind === "Prenda" && !f.garment) return { error: "Elige el tipo de prenda a pedir" };
+      if (m.kind === "Otro" && !f.material) return { error: "Escribe el material a pedir" };
+      // Sólo se guarda lo que corresponde al tipo de material.
+      material =
+        m.kind === "Prenda"
+          ? { kind: "Prenda", ...f, material: null }
+          : { kind: "Otro", garment: null, fabric: null, neck: null, sleeve: null, fit: null, size: null, material: f.material, color: f.color };
     }
-    items.push({ productId, description, quantity, price: Number(priceStr).toFixed(2) });
+
+    // Ajustes por pieza (cargos o descuentos). Con ellos, el precio final se
+    // calcula aquí: base + ajustes. Sin ellos, manda el precio que llegó.
+    const rawCharges = item.charges === undefined || item.charges === null ? [] : item.charges;
+    if (!Array.isArray(rawCharges) || rawCharges.length > 20) return { error: "Ajustes inválidos" };
+    const charges: { description: string; amount: string }[] = [];
+    for (const c of rawCharges) {
+      const charge = c as { description?: unknown; amount?: unknown };
+      const cDesc = typeof charge.description === "string" ? charge.description.trim() : "";
+      const cAmount =
+        typeof charge.amount === "string" || typeof charge.amount === "number" ? String(charge.amount).trim() : "";
+      if (!cDesc || cDesc.length > 120) return { error: "Cada ajuste necesita una descripción" };
+      if (!SIGNED_MONEY.test(cAmount) || Number(cAmount) === 0 || Math.abs(Number(cAmount)) >= 100_000_000) {
+        return { error: "Revisa el monto de cada ajuste" };
+      }
+      charges.push({ description: cDesc, amount: Number(cAmount).toFixed(2) });
+    }
+
+    const toStr = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
+    let price: string;
+    let basePrice: string | null = null;
+    if (charges.length > 0 || (item.basePrice !== undefined && item.basePrice !== null && item.basePrice !== "")) {
+      const baseStr = toStr(item.basePrice);
+      if (!MONEY_PATTERN.test(baseStr) || Number(baseStr) >= 100_000_000) {
+        return { error: "El precio base debe tener hasta dos decimales" };
+      }
+      const cents =
+        Math.round(Number(baseStr) * 100) + charges.reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+      if (cents < 0) return { error: "Con los descuentos, el precio de un servicio quedaría en negativo" };
+      basePrice = Number(baseStr).toFixed(2);
+      price = (cents / 100).toFixed(2);
+    } else {
+      const priceStr = toStr(item.price);
+      if (!MONEY_PATTERN.test(priceStr) || Number(priceStr) >= 100_000_000) {
+        return { error: "El precio debe tener hasta dos decimales" };
+      }
+      price = Number(priceStr).toFixed(2);
+    }
+    items.push({
+      productId,
+      description,
+      quantity,
+      price,
+      basePrice,
+      notes,
+      material,
+      charges,
+    });
   }
 
-  return { customer: { customerName, customerPhone }, items };
+  return { customer: { customerName, customerPhone, promisedDate, channel }, items };
 }
 
 // Revisa (dentro de la transacción) que todos los servicios existan, sean

@@ -221,7 +221,12 @@ export type TicketServiceOrder = {
   status: "PorEntregar" | "Entregado" | "Cancelado";
   supplierName: string;
   createdBy: string;
-  items: { id: number; description: string; quantity: number; price: number }[];
+  // Para cuándo se prometió ("YYYY-MM-DD"), si se anotó.
+  promisedDate?: string | null;
+  // details: talla/color, ajustes de precio y notas, en renglones cortos.
+  items: { id: number; description: string; quantity: number; price: number; details?: string[] }[];
+  // Por dónde llegó ("WhatsApp", "En tienda"…), si se anotó.
+  channel?: string | null;
   // Cuando ya quedó pagado completo (se creó la venta).
   sale: { folio: string | null; date: string; paymentMethod: string | null } | null;
   // Anticipos/pagos y devoluciones, en orden.
@@ -259,6 +264,18 @@ export const ServiceOrderTicket = React.forwardRef<HTMLDivElement, { order: Tick
         <p>Cliente: {order.customerName}</p>
         {order.customerPhone && <p>Tel. {order.customerPhone}</p>}
         <p>Servicio de: {order.supplierName}</p>
+        {order.channel && <p>Pedido por: {order.channel}</p>}
+        {order.promisedDate && (
+          <p className="font-bold">
+            Para el:{" "}
+            {new Date(`${order.promisedDate}T00:00:00.000Z`).toLocaleDateString("es-MX", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              timeZone: "UTC",
+            })}
+          </p>
+        )}
         <Divider />
 
         <div className="space-y-1.5">
@@ -267,6 +284,11 @@ export const ServiceOrderTicket = React.forwardRef<HTMLDivElement, { order: Tick
               <p className="wrap-break-word">
                 {i.quantity} x {i.description}
               </p>
+              {i.details?.map((d, idx) => (
+                <p key={idx} className="wrap-break-word pl-2 text-[10px]">
+                  {d}
+                </p>
+              ))}
               <Row label={`${money(i.price)} c/u`} value={money(i.price * i.quantity)} className="pl-2" />
             </div>
           ))}

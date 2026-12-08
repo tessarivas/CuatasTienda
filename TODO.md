@@ -50,6 +50,19 @@ Cosas ya construidas que falta probar a mano (sin issue en GitHub):
       uno nuevo y con primer abono (efectivo → caja de apartados). Con un
       servicio en el carrito el botón queda deshabilitado; con descuento sale
       el aviso de precio de lista.
+- [ ] Al subir los cambios del 2026-12-08 (antes: aplicar la migración
+      `order_materials`, encender "Sus pedidos llevan material a pedir" en
+      Editar negocio de Cuatas Personalizados):
+  - Gastos: registrar uno con un paquete "Para vender" (sube piezas), uno
+    "Sólo gasto" con Caja del día (el corte espera menos) y uno de Ahorros
+    (el corte no cambia); crear un producto desde un artículo; editarlo;
+    anularlo (las piezas salen); el PDF del periodo.
+  - Pedidos de servicio: uno nuevo con canal, "Para cuándo", material de
+    prenda y un cargo extra; anticipo de la mitad; marcar listo y el botón
+    de WhatsApp; entregar y cobrar; cancelar otro desde el detalle. La
+    "Lista para pedir" con esos pedidos.
+  - Vender desde el inventario (varios y desde el detalle) y cobrar en la
+    caja.
 
 ## Cliente: cómo se lleva la cuenta (`clients/[id]`, referencia)
 
@@ -73,34 +86,26 @@ abonado por el mismo monto. Precios = snapshot de `LayawayItem.price`.
 
 ## Gastos de la tienda (#33)
 
-Hoy los gastos del negocio que no son de proveedores (p. ej. luz, renta,
-limpieza, papelería, comida, gasolina, un pago a alguien que ayudó) nunca
-quedan registrados. Un módulo sencillo para anotarlos al momento.
+Construido el 2026-12-08 (ver Completado).
 
-- [ ] Migración: tabla `Expense` — fecha, monto, concepto/descripción,
-      categoría, método de pago (efectivo / tarjeta / transferencia), quién
-      lo registró (de la sesión, como `receivedBy` en abonos) y comprobante
-      opcional (Cloudinary, como los comprobantes de pago).
-- [ ] Pantalla de gastos con el layout de las páginas de lista: periodo,
-      tarjetas de resumen (total del periodo, por categoría o por método),
-      tabla y botón "Registrar gasto" (modal).
-- [ ] Integrarlo al **Corte de Caja**: lo que se pagó en efectivo sale de la
-      caja, así que el efectivo esperado = ventas en efectivo + abonos en
-      efectivo − gastos en efectivo.
-- [ ] Decidir antes de construirlo:
-  - Categorías: ¿una lista fija (p. ej. Servicios, Renta, Insumos, Comida,
-    Transporte, Otro) o que se puedan crear desde la app?
-  - ¿Se separan los gastos de la tienda de los personales/familiares, o
-    todo es "gasto" con su categoría?
-  - ¿Quién puede registrar y borrar gastos? (Hoy el panel completo es sólo
-    para ADMIN y no hay permisos por acción; ver `proxy.ts`.)
+- Decidido (2026-12-08): también sirve para las compras que se revenden
+  (coca, sabritas, dulces con factura): un gasto por factura o ticket, con
+  artículos "Para vender" (suben piezas al inventario, por pieza o por
+  paquete) o "Sólo gasto". Categorías fijas (Mercancía, Insumos, Mobiliario,
+  Servicios y renta, Otro). El dinero sale de "Caja del día" (resta del
+  corte; sólo con fecha de hoy), "Ahorros" o "Tarjeta o transferencia".
+  Folio de factura opcional. Se anula, no se borra.
 
-## Corte de Caja y comprobantes: lo que falta
+A futuro (si se ve necesario):
 
-Ya están hechos (ver Completado). Quedan:
-
-- [ ] Restar los gastos en efectivo del esperado en caja cuando exista el
-      módulo de gastos (decidir de cuál caja salen: principal o apartados).
+- [ ] Guardar borradores de un gasto a medio capturar (hoy, al salir de
+      "Registrar gasto" con algo escrito, sólo se avisa que se pierde).
+- [ ] Historial de la "Lista para pedir" (Pedidos de servicio): hoy se arma
+      al momento con los pedidos y sólo se copia, no se guarda. Guardar qué
+      se le pidió a quien nos surte, qué día y si ya llegó.
+- [ ] Catálogo de a quién le compramos (Coca-Cola, Bimbo, CFE…) con sus
+      datos, para llenar más rápido "Comprado a" (hoy sólo se sugieren los
+      nombres ya usados).
 
 ## Etiquetas con código de barras para imprimir (#35)
 
@@ -125,6 +130,40 @@ mercancía, sin salir de la app.
       buscador de la caja ya acepta el código).
 
 ## Completado
+
+### 2026-12-08
+
+- [x] Bug: el panel "se cortaba" al bajar y volver a subir en tablas largas
+      (la página entera se recorría). El contenedor de scroll ahora es
+      `relative` y el panel mide la pantalla.
+- [x] "Mostrar 10/25/50/100 por página" en Inventario, Historial de Ventas y
+      movimientos del negocio.
+- [x] Vender desde el inventario: casillas en la tabla y barra verde
+      "Vender" (o "Vender" en el detalle); la caja abre con esas piezas en el
+      carrito y primero en la cuadrícula.
+- [x] Tooltips propios en todo el panel (ya no los de Chrome) y "i" de ayuda.
+- [x] Gastos y compras (#33): página Gastos (menú propio) con periodo,
+      filtros, tarjetas y PDF; "Registrar gasto" en página propia con
+      artículos "Para vender" (suben piezas, por pieza o paquete; crear el
+      producto ahí mismo) o "Sólo gasto", "Caja del día / Ahorros / Tarjeta o
+      transferencia", foto de la factura, "Registrar otro al terminar" y aviso
+      de salir sin guardar; editar y anular. Migraciones `expenses` y
+      `expense_pack_size`.
+- [x] Corte de Caja: resta los gastos pagados con la caja; rediseño con el
+      cuadre fijo, pedidos en efectivo en su renglón, caja de apartados
+      aparte, detalle en pestañas, "i" con cómo se calcula y Diferencia en
+      Cortes anteriores.
+- [x] Pedidos de servicio: "Nuevo pedido" en página propia con canal
+      (WhatsApp/Facebook/Instagram/En tienda), "Para cuándo", precio base +
+      cargos extra o descuentos, notas y anticipo de la mitad por defecto;
+      "Listo para recoger" con aviso por WhatsApp; pestañas, atrasados,
+      "Pagado", tarjetas en celular, detalle rediseñado y cancelar desde el
+      detalle; material a pedir por negocio (prenda: tipo, tela, cuello,
+      manga, corte, talla, color) y "Lista para pedir" para copiar.
+      Migraciones `service_order_ready`, `service_order_details` y
+      `order_materials` (esta última falta aplicarla al subir).
+- [x] Menú: "Gastos" como sección propia; se quitó el nombre de la cuenta
+      del pie (repetía "Mi Perfil").
 
 ### 2026-11-05
 

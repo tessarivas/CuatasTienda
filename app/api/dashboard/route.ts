@@ -186,6 +186,8 @@ export async function GET() {
           folio: true,
           customerName: true,
           createdAt: true,
+          promisedDate: true,
+          readyAt: true,
           ServiceOrderItem: { select: { price: true, quantity: true } },
         },
       }),
@@ -476,6 +478,9 @@ export async function GET() {
           folio: o.folio,
           customerName: o.customerName,
           createdAt: o.createdAt,
+          // "YYYY-MM-DD" de la fecha prometida; listo = ya se puede recoger.
+          promisedDate: o.promisedDate ? o.promisedDate.toISOString().slice(0, 10) : null,
+          ready: !!o.readyAt,
           total:
             o.ServiceOrderItem.reduce(
               (sum, i) => sum + Math.round(Number(i.price) * 100) * i.quantity,

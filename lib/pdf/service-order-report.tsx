@@ -11,6 +11,7 @@ import {
   TableRow,
   currentUserName,
   downloadPdf,
+  pdfDate,
   pdfDateTime,
   pdfMoney,
   styles,
@@ -24,7 +25,9 @@ export type ServiceOrderPdfData = {
   status: "PorEntregar" | "Entregado" | "Cancelado";
   supplierName: string;
   createdBy: string;
-  items: { description: string; quantity: number; price: number }[];
+  promisedDate?: string | null; // "YYYY-MM-DD"
+  items: { description: string; quantity: number; price: number; details?: string[] }[];
+  channel?: string | null;
   sale: { folio: string | null; date: string; paymentMethod: string | null } | null;
   payments: { date: string; amount: number; method: string; kind: "Abono" | "Devolucion" }[];
   deliveredAt: string | null;
@@ -74,6 +77,8 @@ export function ServiceOrderDocument({
         <Field label="Cliente" value={data.customerName} />
         <Field label="Teléfono" value={data.customerPhone ?? ""} />
         <Field label="Servicio de" value={data.supplierName} />
+        {data.promisedDate && <Field label="Para el" value={pdfDate(data.promisedDate)} />}
+        {data.channel && <Field label="Pedido por" value={data.channel} />}
       </View>
 
       <Text style={styles.sectionTitle}>Servicios</Text>
@@ -82,7 +87,12 @@ export function ServiceOrderDocument({
         <TableRow
           key={idx}
           columns={COLUMNS}
-          cells={[String(i.quantity), i.description, pdfMoney(i.price), pdfMoney(i.price * i.quantity)]}
+          cells={[
+            String(i.quantity),
+            [i.description, ...(i.details ?? [])].join("\n"),
+            pdfMoney(i.price),
+            pdfMoney(i.price * i.quantity),
+          ]}
         />
       ))}
       <TableRow bold columns={COLUMNS} cells={["", "TOTAL", "", pdfMoney(total)]} />

@@ -82,6 +82,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     email?: unknown;
     cutoffDay?: unknown;
     servicePrefix?: unknown;
+    orderMaterials?: unknown;
   };
 
   const data: Prisma.SupplierUpdateInput = {};
@@ -163,6 +164,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
       }
       data.servicePrefix = prefix;
     }
+  }
+
+  // Sus pedidos de servicio llevan "material a pedir" (prendas lisas…).
+  if (input.orderMaterials !== undefined) {
+    if (typeof input.orderMaterials !== "boolean") {
+      return NextResponse.json({ error: "Valor inválido para el material de pedidos" }, { status: 400 });
+    }
+    data.orderMaterials = input.orderMaterials;
   }
 
   if (Object.keys(data).length === 0) {
