@@ -575,3 +575,15 @@ enum ExpenseCategory {
   Servicios // luz, agua, internet, renta
   Otro
 }
+
+// Copia guardada de las publicaciones de Instagram que salen en la página
+// pública, con el token vigente (ver lib/instagram.ts). Una sola fila (id 1).
+model InstagramFeed {
+  id               Int      @id @default(1)
+  accessToken      String
+  // Huella de INSTAGRAM_ACCESS_TOKEN: si cambia, se pegó un token nuevo.
+  sourceHash       String
+  tokenRefreshedAt DateTime
+  posts            Json
+  fetchedAt        DateTime
+}

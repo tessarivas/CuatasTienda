@@ -19,6 +19,8 @@ import { NextRequest, NextResponse } from "next/server"
 //                   /api/products y todo /api/products/[id] siguen protegidos.
 //                   El handler recorta los campos y rechaza ?include=all
 //                   cuando no hay sesión.
+//  - GET /api/instagram  publicaciones para la página pública (sin token), y
+//                   /api/instagram/video/{id}/{n}, el respaldo de sus videos.
 //  - /admin/login   evita el bucle de redirección.
 function isPublicPath(request: NextRequest): boolean {
   const { pathname } = request.nextUrl
@@ -26,6 +28,8 @@ function isPublicPath(request: NextRequest): boolean {
   if (pathname === "/admin/login") return true
   if (pathname === "/api/auth") return true
   if (pathname === "/api/products" && request.method === "GET") return true
+  if (pathname === "/api/instagram" && request.method === "GET") return true
+  if (/^\/api\/instagram\/video\/\d+\/\d+$/.test(pathname) && request.method === "GET") return true
 
   return false
 }

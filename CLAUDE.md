@@ -80,7 +80,8 @@ Verification is `npm run lint` + `npx tsc --noEmit` + manually exercising the de
 Config lives in a gitignored `.env` (there is no `.env.example`):
 
 `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_URL`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_URL`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`,
+`INSTAGRAM_ACCESS_TOKEN` (landing's Instagram row; use the same value locally and in hosting)
 
 Two database URLs, used by different consumers — do not conflate them:
 - `DATABASE_URL` — runtime Prisma client (`lib/db/client.ts`, via the `pg` driver adapter)
@@ -136,6 +137,7 @@ Public exceptions, all in `isPublicPath()` in `proxy.ts`:
 |---|---|
 | `/admin/login` | avoids a redirect loop |
 | `/api/auth` | the login primitive — gating it would deadlock. GET (probe) and DELETE (logout) also pass; the handlers self-check, and 401-ing logout would strand stale cookies. |
+| `GET /api/instagram`, `GET /api/instagram/video/{id}/{n}` | landing's Instagram row; never returns the token. The video route is the fallback when an ad blocker stops `fbcdn.net`; it only serves videos of the saved posts, in 2 MB pieces. |
 | `GET /api/products` (exact path) | public catalogue. `POST /api/products` and all of `/api/products/[id]` stay protected. |
 
 Session required but **no role check** (`NO_ROLE_PATHS` in `proxy.ts`): `/api/sync-user` (creates the
@@ -157,6 +159,13 @@ because the same URL answers differently per caller.
 open/closed pill, computed in store time after mount). Images are compressed WebP copies in
 `public/landing/` — local images aren't resized by the Cloudinary loader, so never point it at
 multi-MB originals.
+
+**Instagram row** (`instagram-feed.tsx` → `GET /api/instagram` → `lib/instagram.ts`): official Instagram
+API with **Unified Login** (`graph.facebook.com`; Meta no longer offers Instagram Login to new apps),
+latest 12 posts cached in the single-row `InstagramFeed` table and re-read at most hourly. The token is
+`INSTAGRAM_ACCESS_TOKEN` and is **not** renewed by the app. With no posts the section is hidden.
+A post opens in `instagram-post-dialog.tsx` (all carousel slides, video, caption); bump `SHAPE` in
+`lib/instagram.ts` when `InstagramPost` changes so the saved copy is re-read.
 
 **There is no account signup.** `PUT /api/auth` was removed (public and unthrottled), and Supabase's
 own sign-up is **turned off** in the dashboard (Authentication → Sign In / Providers → "Allow new

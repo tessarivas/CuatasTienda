@@ -20,6 +20,7 @@ import { ColectivoProducts } from "./_components/landing/colectivo-products";
 import { FloatingHero } from "./_components/landing/floating-hero";
 import { PricingTabs } from "./_components/landing/pricing-tabs";
 import { OrdersGallery } from "./_components/landing/orders-gallery";
+import { InstagramFeed } from "./_components/landing/instagram-feed";
 import { AnimatedContent } from "./_components/landing/animated-content";
 import { Aurora } from "./_components/landing/aurora";
 import {
@@ -42,6 +43,9 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
+  // Los videos de Instagram no cargan si la petición dice de qué sitio viene,
+  // y <video> no tiene referrerPolicy propio como <img>.
+  referrer: "same-origin",
   title: "Cuatas Tienda · Impresiones, personalizados y colectivo en San Quintín",
   description:
     "Imprimimos actas de nacimiento, CURP, NSS y más al momento. Personalizamos playeras, sudaderas, tazas y termos con tu diseño. Productos de marcas locales y apartados con abonos.",
@@ -301,6 +305,8 @@ export default function LandingPage() {
             <ColectivoProducts />
           </AnimatedContent>
         </section>
+
+        <InstagramFeed fontClass={poppins.className} />
 
         {/* Visítanos */}
         <section

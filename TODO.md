@@ -129,6 +129,18 @@ mercancía, sin salir de la app.
 - [ ] Confirmar que el lector de la caja lee bien la etiqueta impresa (el
       buscador de la caja ya acepta el código).
 
+## Estadísticas de Instagram en el panel (a futuro)
+
+- [ ] Página en el panel con las estadísticas de @cuatastienda (alcance, vistas,
+      interacciones, seguidores y qué publicaciones funcionan mejor), sin tener
+      que entrar a Instagram. Usa la misma app de Meta y el mismo token que la
+      fila de Instagram de la página pública, con el permiso
+      `instagram_manage_insights`.
+      - Para comparar meses hay que guardar los números cada día: Instagram
+        sólo da un periodo limitado.
+      - Las de Facebook van aparte: piden otros permisos.
+      - Revisar en la documentación de Meta qué métricas hay antes de empezar.
+
 ## Completado
 
 ### 2026-12-08

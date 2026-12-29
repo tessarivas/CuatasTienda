@@ -4,6 +4,9 @@ import * as React from "react";
 import { motion, useAnimationFrame, useMotionValue, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
+// Menos que esto (px) es un clic, no un arrastre.
+const DRAG_THRESHOLD = 5;
+
 // Fila que corre sola de derecha a izquierda, sin fin, y que además se puede
 // agarrar y arrastrar (manita con el mouse, el dedo en celular) para no tener
 // que esperar a que pase todo. Se detiene mientras el cursor está encima o
@@ -12,8 +15,8 @@ import { cn } from "@/lib/utils";
 // La lista va dos veces seguidas: al recorrer una copia completa se regresa
 // exactamente ese ancho y el salto no se nota (también al arrastrar hacia
 // cualquier lado). Quien pidió menos movimiento en su sistema la ve quieta y
-// la desliza a mano (scroll normal). Usada por "Tú traes la idea" y por los
-// productos del colectivo.
+// la desliza a mano (scroll normal). Usada por los productos del
+// colectivo y por Instagram.
 export function DragMarquee<T>({
   items,
   renderItem,
@@ -33,6 +36,8 @@ export function DragMarquee<T>({
   const track = React.useRef<HTMLDivElement>(null);
   const hovering = React.useRef(false);
   const drag = React.useRef<{ pointerId: number; lastX: number; moved: number } | null>(null);
+  // El último gesto fue un arrastre: el clic que le sigue no abre el enlace.
+  const dragged = React.useRef(false);
   const [dragging, setDragging] = React.useState(false);
   const x = useMotionValue(0);
 
@@ -53,7 +58,7 @@ export function DragMarquee<T>({
   const onPointerDown = (e: React.PointerEvent) => {
     if (reduce || (e.pointerType === "mouse" && e.button !== 0)) return;
     drag.current = { pointerId: e.pointerId, lastX: e.clientX, moved: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    dragged.current = false;
     setDragging(true);
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -62,6 +67,12 @@ export function DragMarquee<T>({
     const dx = e.clientX - d.lastX;
     d.lastX = e.clientX;
     d.moved += Math.abs(dx);
+    // Se captura hasta que de verdad se arrastra: capturado desde el inicio,
+    // el clic nunca le llegaría a los enlaces de adentro.
+    if (!dragged.current && d.moved > DRAG_THRESHOLD) {
+      dragged.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     x.set(wrap(x.get() + dx));
   };
   const endDrag = (e: React.PointerEvent) => {
@@ -90,7 +101,17 @@ export function DragMarquee<T>({
         className
       )}
       onPointerEnter={(e) => e.pointerType === "mouse" && (hovering.current = true)}
-      onPointerLeave={(e) => e.pointerType === "mouse" && (hovering.current = false)}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") hovering.current = false;
+        // Salió sin llegar a arrastrar: no hay captura que avise al soltar.
+        if (!dragged.current) endDrag(e);
+      }}
+      onClickCapture={(e) => {
+        if (!dragged.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragged.current = false;
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
