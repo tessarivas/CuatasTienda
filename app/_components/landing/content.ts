@@ -1,78 +1,73 @@
 // Textos, precios e imágenes de la página pública. Están aquí (y no en la
 // base) porque son de vitrina: los personalizados se cotizan por pedido y no
 // son productos del inventario.
-//
-// Temporada actual: Navidad. Lo que es sólo de temporada (portada, cinta,
-// fechas límite, pie) está en SEASON: al terminar, se cambian esos textos y
-// las imágenes, y el resto de la página no se toca.
 
 export type BrandColor = "red" | "yellow" | "blue";
-
-export const SEASON = {
-  hero: {
-    title: ["Regalos", "con tu diseño,", "hechos aquí."],
-    // Lo de `strong` va en negritas dentro del párrafo.
-    intro: {
-      before:
-        "Personalizamos sudaderas, tazas, termos y más para tus intercambios, posadas y regalos de Navidad. ",
-      strong: "Pide antes del 14 de diciembre",
-      after: " y lo tienes listo para el 23. ¿Vienes por tus documentos? También te los imprimimos al momento.",
-    },
-    background: "/landing/xmas-hero-bg.webp",
-    image: "/landing/xmas-hero.webp",
-    imageAlt: "Sudadera roja con gorro de Santa y taza con chocolate, con el texto Tu diseño aquí",
-    imageSize: { width: 578, height: 764 },
-  },
-  // Debajo de los pasos de "¿Cómo pedir?".
-  orderNote: { before: "Para Navidad, pide antes del ", strong: "14 de diciembre" },
-  // Recuadro rojo de "Entre más pides, menos pagas".
-  deadlines: {
-    title: "Fechas límite para Navidad",
-    lines: [
-      "Pedidos de 24 piezas o más: a más tardar el 7 de diciembre.",
-      "Resto de los pedidos: a más tardar el 14 de diciembre.",
-    ],
-  },
-  footerCta: "Cotiza tu regalo",
-  // Luz que ondula sobre el fondo de la portada (verde, dorado, rojo).
-  aurora: ["#0b6e4d", "#eab308", "#c42424"],
-};
 
 // Cinta que corre debajo de la portada. Los puntitos alternan amarillo,
 // azul y rojo según la posición (ver marquee.tsx), no según el texto.
 export const MARQUEE = [
-  "Pide antes del 14 de diciembre",
-  "Actas, CURP y NSS al momento",
+  "CURP",
+  "NSS",
+  "Copias a color",
+  "Playeras personalizadas",
+  "Tazas y termos",
   "Marcas locales",
-  "Regalos con su nombre",
-  "Regalos para intercambio",
-  "Tazas navideñas",
-  "Sudaderas en familia",
+  "Apartados con abonos",
 ];
 
 export const MARQUEE_COLORS: BrandColor[] = ["yellow", "blue", "red"];
 
-// "Tú traes la idea": cinta de fotos de ejemplo que corre sola. Se muestran
-// en este orden; los archivos son public/landing/ideas/NN.webp (copias
-// comprimidas de public/christmas/Ideas-Carousel).
-export const IDEAS: { image: string; alt: string }[] = [
-  ["01", "Sudaderas de reno para pareja"],
-  ["02", "Sudadera roja Familia Hernández, Feliz Navidad"],
-  ["03", "Playeras de reno en familia, con el nombre de cada quien"],
-  ["04", "Tazas navideñas para regalar, con foto"],
-  ["05", "Tazas por docena con la inicial y el nombre de cada invitado"],
-  ["06", "Rompecabezas con la foto de tu mascota"],
-  ["07", "Playera del burrito sabanero"],
-  ["08", "Taza con nombre y paisaje nevado"],
-  ["09", "Playeras de Navidad en familia 2026"],
-  ["10", "Sudadera de reno con Feliz Navidad"],
-  ["11", "Playeras navideñas en familia"],
-  ["12", "Gorros de Santa con nombre"],
-  ["13", "Vasos Merry Christmas con nombre"],
-  ["14", "Esferas navideñas con nombre"],
-  ["15", "Pañalero Mi primera Navidad"],
-  ["16", "Tazas con inicial, Navidad en familia"],
-].map(([n, alt]) => ({ image: `/landing/ideas/${n}.webp`, alt }));
+export type PriceItem = { name: string; price: number; from?: boolean };
+
+// Personalizados: un flyer y su lista de precios por categoría.
+export const CATEGORIES: {
+  title: string;
+  color: BrandColor;
+  image: string;
+  alt: string;
+  items: PriceItem[];
+}[] = [
+  {
+    title: "Bebidas",
+    color: "red",
+    image: "/landing/flyer-bebidas.webp",
+    alt: "Termo jarra, botella deportiva y termo skinny personalizados",
+    items: [
+      { name: "Taza Blanca", price: 90 },
+      { name: "Taza Mágica", price: 120 },
+      { name: "Termos de Acero", price: 220, from: true },
+      { name: "Termos de Aluminio", price: 180, from: true },
+      { name: "Tequileros", price: 60 },
+      { name: "Mason Jar", price: 150 },
+    ],
+  },
+  {
+    title: "Prendas de ropa",
+    color: "yellow",
+    image: "/landing/flyer-ropa.webp",
+    alt: "Camisetas y sudaderas personalizadas para todas las edades",
+    items: [
+      { name: "Camiseta Manga Corta", price: 180, from: true },
+      { name: "Camiseta Manga Larga", price: 200, from: true },
+      { name: "Sudadera Gorro y Bolsa", price: 380, from: true },
+      { name: "Suéter", price: 320, from: true },
+      { name: "Suéter de Zíper", price: 420, from: true },
+    ],
+  },
+  {
+    title: "Regalos",
+    color: "blue",
+    image: "/landing/flyer-regalos.webp",
+    alt: "Rompecabezas de corazón, botella de aluminio y gorra personalizados",
+    items: [
+      { name: "Rompecabezas", price: 120 },
+      { name: "Llaveros", price: 60 },
+      { name: "Tote Bag", price: 80 },
+      { name: "Porta Retratos", price: 120 },
+    ],
+  },
+];
 
 // "Entre más pides, menos pagas": una pestaña por producto. Lo que todavía
 // no está (null o lista vacía) sale como bloque gris en la página.
@@ -382,6 +377,12 @@ export const DOT: Record<string, string> = {
   green: "bg-my-green",
   orange: "bg-my-orange",
   pink: "bg-my-pink",
+};
+
+export const PRICE_TEXT: Record<BrandColor, string> = {
+  red: "text-my-red",
+  yellow: "text-my-yellow-dark",
+  blue: "text-my-blue",
 };
 
 export const QUOTE_TEXT: Record<BrandColor, string> = {

@@ -2,12 +2,11 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { Check, TreePine } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_PRICED_PRODUCT,
   PRICED_PRODUCTS,
-  SEASON,
   type PricedProduct,
   money,
 } from "./content";
@@ -240,18 +239,6 @@ function ProductPanel({ product }: { product: PricedProduct }) {
                   </div>
                 ))
               : Array.from({ length: 4 }, (_, i) => <Gray key={i} className="h-24 md:h-32" />)}
-          </div>
-
-          <div className="mt-3 rounded-2xl bg-my-red px-5 py-4 text-white">
-            <p className="flex items-center gap-2 text-sm font-extrabold uppercase">
-              <TreePine className="h-4 w-4" />
-              {SEASON.deadlines.title}
-            </p>
-            {SEASON.deadlines.lines.map((l) => (
-              <p key={l} className="mt-1 text-sm">
-                {l}
-              </p>
-            ))}
           </div>
 
           {product.note && <p className="mt-6 text-sm text-black/60">{product.note}</p>}

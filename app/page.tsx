@@ -20,33 +20,31 @@ import { ColectivoProducts } from "./_components/landing/colectivo-products";
 import { FloatingHero } from "./_components/landing/floating-hero";
 import { PricingTabs } from "./_components/landing/pricing-tabs";
 import { OrdersGallery } from "./_components/landing/orders-gallery";
-import { IdeasCarousel } from "./_components/landing/ideas-carousel";
 import { AnimatedContent } from "./_components/landing/animated-content";
 import { Aurora } from "./_components/landing/aurora";
-import { ChristmasLights } from "./_components/landing/christmas-lights";
 import {
+  CATEGORIES,
   DOT,
   ORDER_STEPS,
-  SEASON,
+  PRICE_TEXT,
   STEP_NUMBER,
+  money,
 } from "./_components/landing/content";
 
 // Página pública de la tienda (versión 2): vitrina, no tienda en línea. Todo
 // invita a ir, llamar o escribir por WhatsApp. El panel sigue en /admin.
 //
 // Tipografía Poppins sólo aquí (el panel usa Inter); los colores son los
-// tokens my-* de la marca. Lo de temporada (hoy Navidad) vive en SEASON, en
-// content.ts.
+// tokens my-* de la marca.
 const poppins = Poppins({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
 });
 
 export const metadata: Metadata = {
-  title:
-    "Cuatas Tienda · Regalos personalizados, impresiones y colectivo en San Quintín",
+  title: "Cuatas Tienda · Impresiones, personalizados y colectivo en San Quintín",
   description:
-    "Personalizamos sudaderas, tazas, termos y más con tu diseño. Imprimimos actas de nacimiento, CURP, NSS y más al momento. Productos de emprendedoras de San Quintín.",
+    "Imprimimos actas de nacimiento, CURP, NSS y más al momento. Personalizamos playeras, sudaderas, tazas y termos con tu diseño. Productos de marcas locales y apartados con abonos.",
 };
 
 const ADDRESS = `${STORE_INFO.addressLine1}, San Quintín 22940`;
@@ -109,35 +107,18 @@ function OutlineLink({
 }
 
 export default function LandingPage() {
-  const { hero } = SEASON;
   return (
     <div className={cn("bg-white text-black", poppins.className)}>
       <LandingNav />
 
       <main>
-        {/* Portada de temporada: foto de fondo oscura, título y la imagen flotando. */}
-        <section
-          id="inicio"
-          className="relative overflow-hidden bg-black text-white"
-        >
-          <Image
-            src={hero.background}
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover"
-          />
-          {/* Oscurece la izquierda para que el texto siempre se lea. */}
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-linear-to-r from-black/70 via-black/30 to-transparent"
-          />
-          {/* Luz de temporada que sube desde abajo: encima del fondo, detrás
-              del texto y la imagen. No recibe clics. */}
+        {/* Portada */}
+        <section id="inicio" className="relative overflow-hidden bg-black text-white">
+          {/* Luz verde, dorada y roja que ondula desde abajo, detrás del texto y
+              la imagen. No recibe clics. */}
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <Aurora
-              colorStops={SEASON.aurora}
+              colorStops={["#0b6e4d", "#eab308", "#c42424"]}
               amplitude={0.7}
               blend={0.5}
               height={0.45}
@@ -155,19 +136,16 @@ export default function LandingPage() {
           >
             <AnimatedContent trigger="mount" distance={40} stagger={0.12}>
               <OpenStatus />
-              <h1 className="mt-5 text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-6xl lg:text-8xl">
-                {hero.title.map((line, i) => (
-                  <span key={i} className="block">
-                    {line}
-                  </span>
-                ))}
+              <h1 className="mt-5 text-[2.4rem] leading-[0.95] font-extrabold tracking-tight capitalize sm:text-6xl lg:text-8xl">
+                Personalizados,
+                <br />
+                impresiones,
+                <br />y colectivo.
               </h1>
-              <p className="mt-6 max-w-2xl text-sm text-white/90 md:text-lg">
-                {hero.intro.before}
-                <strong className="font-semibold text-white">
-                  {hero.intro.strong}
-                </strong>
-                {hero.intro.after}
+              <p className="mt-5 max-w-xl text-sm text-white/85 md:text-base">
+                Imprimimos tus documentos al momento: Actas de nacimiento, CURP, NSS y más.
+                Personalizamos playeras, sudaderas, tazas y termos con tu diseño. Y en el mismo
+                local encuentras productos de marcas locales.
               </p>
             </AnimatedContent>
             <AnimatedContent
@@ -176,28 +154,52 @@ export default function LandingPage() {
               scale={0.9}
               delay={0.3}
             >
-              <FloatingHero
-                src={hero.image}
-                alt={hero.imageAlt}
-                width={hero.imageSize.width}
-                height={hero.imageSize.height}
-              />
+              <FloatingHero />
             </AnimatedContent>
           </div>
         </section>
 
         <Marquee />
 
-        {/* Personalizados: ideas de temporada a todo lo ancho. */}
-        <section id="personalizados" className="scroll-mt-14 pt-14 md:pt-20">
+        {/* Personalizados: un flyer y su lista de precios por categoría. */}
+        <section id="personalizados" className="scroll-mt-14 py-14 md:py-20">
           <div className={CONTAINER}>
             <SectionTitle
               title="Tú traes la idea, nosotros la imprimimos"
               subtitle="Para todos los gustos y medidas"
             />
           </div>
-          <AnimatedContent className="mt-8" distance={60} delay={0.1}>
-            <IdeasCarousel />
+          <AnimatedContent
+            className="mt-8 grid grid-cols-1 gap-y-10 md:grid-cols-3"
+            distance={60}
+            stagger={0.12}
+          >
+            {CATEGORIES.map((cat) => (
+              <div key={cat.title}>
+                <Image
+                  src={cat.image}
+                  alt={cat.alt}
+                  width={1400}
+                  height={790}
+                  sizes="(min-width: 768px) 34vw, 100vw"
+                  className="h-auto w-full"
+                />
+                <div className="px-4 pt-6 md:px-8">
+                  <h3 className="text-sm font-extrabold uppercase">{cat.title}</h3>
+                  <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+                    {cat.items.map((item) => (
+                      <li key={item.name}>
+                        {item.name}{" "}
+                        <span className={cn("font-medium italic", PRICE_TEXT[cat.color])}>
+                          {item.from && "Desde "}
+                          {money(item.price)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            ))}
           </AnimatedContent>
         </section>
 
@@ -205,7 +207,7 @@ export default function LandingPage() {
         <section className={cn(CONTAINER, "py-14 md:py-20")}>
           <SectionTitle
             title="Entre más pides, menos pagas"
-            subtitle="Precios por docena para posadas, intercambios, equipos y eventos."
+            subtitle="Precios por docena para equipos, eventos y regalos."
           />
           <AnimatedContent className="mt-8" distance={60} delay={0.1}>
             <PricingTabs />
@@ -266,10 +268,6 @@ export default function LandingPage() {
               </div>
             ))}
           </AnimatedContent>
-          <p className="mt-8 text-center text-sm md:text-base">
-            {SEASON.orderNote.before}
-            <strong className="font-bold">{SEASON.orderNote.strong}</strong>
-          </p>
         </section>
 
         {/* Impresiones */}
@@ -403,10 +401,8 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="relative overflow-hidden bg-black text-white">
-        {/* Foquitos de Navidad colgando arriba (quitar al terminar la temporada). */}
-        <ChristmasLights />
-        <div className={cn(CONTAINER, "pt-20 pb-10 md:pt-24")}>
+      <footer className="bg-black text-white">
+        <div className={cn(CONTAINER, "py-10")}>
           {/* En celular todo el pie va centrado. */}
           <div className="flex flex-col items-center gap-3 text-center text-xs text-white/80 md:flex-row md:justify-between md:text-left">
             <ul className="flex flex-wrap items-center justify-center gap-4">
@@ -442,7 +438,7 @@ export default function LandingPage() {
             className="group mt-10 flex items-end justify-center gap-3 text-center md:mt-16 md:justify-start md:text-left"
           >
             <span className="text-6xl leading-none font-extrabold tracking-tighter sm:text-7xl md:text-[9rem]">
-              {SEASON.footerCta}
+              Cotiza tu idea
             </span>
             <ArrowUpRight className="mb-2 hidden h-8 w-8 shrink-0 md:block transition-transform group-hover:translate-x-1 group-hover:-translate-y-1 md:mb-6 md:h-14 md:w-14" />
           </a>
